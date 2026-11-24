@@ -1,0 +1,8 @@
+# Kept in the repo so reviewers need no ~/.dbt setup. dbt reads profiles.yml from the working directory.
+rockar_orders:
+  target: dev
+  outputs:
+    dev:
+      type: duckdb
+      path: "{{ env_var('DUCKDB_PATH', 'warehouse/rockar.duckdb') }}"
+      threads: 4

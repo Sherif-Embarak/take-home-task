@@ -1,0 +1,5 @@
+client_code,customer_id,email,first_name,postcode,marketing_opt_in,updated_at
+BRANDA,1013,felix.1013@example.co.uk,Felix,HU17 8BG,Y,2026-11-03 09:30:00
+BRANDB,2008,mia.2008@example.nl,Mia,1011 AB,Y,2026-11-03 11:15:00+01:00
+BRANDA,1004,oliver.1004@example.co.uk,Oliver,B2 4QA,N,2026-11-03 08:00:00
+BRANDB,1002,leo.1002@example.nl,Leo,3511 LX,N,2026-11-03 12:00:00+01:00

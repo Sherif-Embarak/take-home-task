@@ -1,0 +1,33 @@
+file,column,description
+All files,(general note),All data in this pack is synthetic. Batch 1 is the first extract taken from each client's database. Batch 2 contains rows changed since the previous run. Both batches have the same four files.
+orders,(table description),Orders from each client's database
+orders,order_id,Order identifier in the client's system
+orders,client_code,Client identifier. The two sample batches contain BRANDA and BRANDB
+orders,customer_id,Customer identifier in the client's system
+orders,order_ref,Order reference shown to the customer
+orders,status,Current order status
+orders,total_price,Total order value
+orders,currency,Currency code
+orders,created_at,When the order was created
+orders,updated_at,When the order row was last changed
+orders,deleted_at,Set when the order is deleted in the client's system
+order_status_history,(table description),Status changes for each order
+order_status_history,event_id,Identifier of the status event
+order_status_history,client_code,Client the event belongs to
+order_status_history,order_id,Order the event relates to
+order_status_history,status,Status the order moved to
+order_status_history,event_time,When the status change happened
+order_status_history,inserted_at,When the event was written to the client's database
+order_attributes,(table description),"Extra order details, held as attribute names and values"
+order_attributes,client_code,Client the order belongs to
+order_attributes,order_id,Order the attribute relates to
+order_attributes,attribute_code,"Name of the attribute, for example finance_type"
+order_attributes,value,Value of the attribute
+customers,(table description),Customers from each client's database
+customers,client_code,Client the customer belongs to
+customers,customer_id,Customer identifier in the client's system
+customers,email,Customer email address
+customers,first_name,Customer first name
+customers,postcode,Customer postcode
+customers,marketing_opt_in,Whether the customer agreed to marketing contact
+customers,updated_at,When the customer row was last changed

@@ -1,0 +1,22 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# DuckDB warehouse (build output; rebuilt from data/ by the load command)
+warehouse/*.duckdb
+warehouse/*.duckdb.wal
+
+# dbt
+target/
+dbt_packages/
+logs/
+
+# OS / editor
+.DS_Store
+.idea/
+.user.yml
+
+# Assessment brief (not for the repo)
+*.docx
+.vscode/

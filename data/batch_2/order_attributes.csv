@@ -1,0 +1,7 @@
+client_code,order_id,attribute_code,value
+BRANDA,10017,finance_type,cash
+BRANDA,10017,part_exchange,yes
+BRANDA,10017,deposit_paid,yes
+BRANDB,20015,finance_type,cash
+BRANDB,20015,part_exchange,no
+BRANDB,20015,deposit_paid,no

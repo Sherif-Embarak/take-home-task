@@ -1,0 +1,23 @@
+client_code,customer_id,email,first_name,postcode,marketing_opt_in,updated_at
+BRANDA,1001,amelia.1001@example.co.uk,Amelia,YO43 3RT,Y,2026-04-21 09:00:00
+BRANDA,1002,sofia.1002@example.co.uk,Sofia,M1 1AE,N,2026-08-14 09:00:00
+BRANDA,1003,jonas.1003@example.co.uk,Jonas,LS1 4AP,Y,2026-10-10 09:00:00
+BRANDA,1004,oliver.1004@example.co.uk,Oliver,B2 4QA,Y,2026-09-23 09:00:00
+BRANDA,1005,noah.1005@example.co.uk,Noah,LS1 4AP,N,2026-08-29 09:00:00
+BRANDA,1006,sofia.1006@example.co.uk,Sofia,HU17 8BG,N,2026-06-07 09:00:00
+BRANDA,1007,lena.1007@example.co.uk,Lena,B2 4QA,N,2026-06-02 09:00:00
+BRANDA,1008,george.1008@example.co.uk,George,YO43 3RT,Y,2026-10-14 09:00:00
+BRANDA,1009,sofia.1009@example.co.uk,Sofia,EC1V 9HX,Y,2026-07-21 09:00:00
+BRANDA,1010,lena.1010@example.co.uk,Lena,SW1A 2AA,Y,2026-05-07 09:00:00
+BRANDA,1011,lena.1011@example.co.uk,Lena,EC1V 9HX,N,2026-05-18 09:00:00
+BRANDA,1012,max.1012@example.co.uk,Max,B2 4QA,N,2026-08-11 09:00:00
+BRANDB,1001,oliver.1001@example.nl,Oliver,5611 AZ,N,2026-06-27 10:00:00+01:00
+BRANDB,1002,leo.1002@example.nl,Leo,3511 LX,Y,2026-07-05 10:00:00+01:00
+BRANDB,1003,leo.1003@example.nl,Leo,1011 AB,N,2026-08-24 10:00:00+01:00
+BRANDB,2001,noah.2001@example.nl,Noah,1011 AB,Y,2026-05-15 10:00:00+01:00
+BRANDB,2002,lukas.2002@example.nl,Lukas,2511 CV,Y,2026-06-17 10:00:00+01:00
+BRANDB,2003,mia.2003@example.nl,Mia,2511 CV,N,2026-06-17 10:00:00+01:00
+BRANDB,2004,felix.2004@example.nl,Felix,2511 CV,Y,2026-10-17 10:00:00+01:00
+BRANDB,2005,sofia.2005@example.nl,Sofia,1011 AB,Y,2026-07-10 10:00:00+01:00
+BRANDB,2006,lena.2006@example.nl,Lena,3511 LX,Y,2026-06-05 10:00:00+01:00
+BRANDB,2007,paul.2007@example.nl,Paul,1011 AB,Y,2026-08-12 10:00:00+01:00
