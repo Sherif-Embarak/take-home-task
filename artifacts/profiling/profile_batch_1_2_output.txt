@@ -1,0 +1,271 @@
+
+## Row counts per batch
+┌──────────────────────┬─────────┬───────┐
+│          t           │  batch  │   n   │
+│       varchar        │ varchar │ int64 │
+├──────────────────────┼─────────┼───────┤
+│ customers            │ 1       │    22 │
+│ customers            │ 2       │     4 │
+│ order_attributes     │ 1       │    91 │
+│ order_attributes     │ 2       │     6 │
+│ order_status_history │ 1       │    71 │
+│ order_status_history │ 2       │    10 │
+│ orders               │ 1       │    33 │
+│ orders               │ 2       │    10 │
+└──────────────────────┴─────────┴───────┘
+
+
+## Exact duplicate rows within a batch
+┌─────────┬─────────┬─────────┬───────┐
+│    t    │  batch  │   id    │   n   │
+│ varchar │ varchar │ varchar │ int64 │
+├─────────┼─────────┼─────────┼───────┤
+│ orders  │ 1       │ 10004   │     2 │
+│ orders  │ 1       │ 20004   │     2 │
+│ orders  │ 1       │ 10012   │     2 │
+│ events  │ 1       │ 90019   │     2 │
+│ events  │ 1       │ 90040   │     2 │
+└─────────┴─────────┴─────────┴───────┘
+
+
+## Orders: same key, different content within a batch
+┌─────────┬─────────────┬──────────┬───────┐
+│  batch  │ client_code │ order_id │   n   │
+│ varchar │   varchar   │ varchar  │ int64 │
+└─────────┴─────────────┴──────────┴───────┘
+                   0 rows                 
+
+
+## Orders present in more than one batch
+┌─────────────┬──────────┬───────────┬─────────────────────┬───────────────────────────────┐
+│ client_code │ order_id │  batches  │      statuses       │          deleted_at           │
+│   varchar   │ varchar  │ varchar[] │      varchar[]      │           varchar[]           │
+├─────────────┼──────────┼───────────┼─────────────────────┼───────────────────────────────┤
+│ BRANDB      │ 20003    │ [1, 2]    │ [created, reserved] │ [NULL, NULL]                  │
+│ BRANDB      │ 20007    │ [1, 2]    │ [created, reserved] │ [NULL, NULL]                  │
+│ BRANDA      │ 10007    │ [1, 2]    │ [reserved, paid]    │ [NULL, NULL]                  │
+│ BRANDA      │ 10003    │ [1, 2]    │ [reserved, paid]    │ [NULL, NULL]                  │
+│ BRANDA      │ 10016    │ [1, 2]    │ [created, created]  │ [NULL, '2026-11-03 10:00:00'] │
+│ BRANDA      │ 10011    │ [1, 2]    │ [reserved, paid]    │ [NULL, NULL]                  │
+│ BRANDA      │ 10015    │ [1, 2]    │ [reserved, paid]    │ [NULL, NULL]                  │
+│ BRANDA      │ 10002    │ [1, 2]    │ [paid, delivered]   │ [NULL, NULL]                  │
+└─────────────┴──────────┴───────────┴─────────────────────┴───────────────────────────────┘
+
+
+## Order status values
+┌───────────┬──────────────┐
+│  status   │ count_star() │
+│  varchar  │    int64     │
+├───────────┼──────────────┤
+│ CANCELED  │            2 │
+│ Cancelled │            1 │
+│ cancelled │            1 │
+│ created   │           10 │
+│ delivered │            2 │
+│ paid      │           14 │
+│ reserved  │           13 │
+└───────────┴──────────────┘
+
+
+## Event status values
+┌───────────┬──────────────┐
+│  status   │ count_star() │
+│  varchar  │    int64     │
+├───────────┼──────────────┤
+│ CANCELED  │            1 │
+│ Cancelled │            1 │
+│ cancelled │            1 │
+│ created   │           32 │
+│ delivered │            2 │
+│ paid      │           15 │
+│ reserved  │           27 │
+└───────────┴──────────────┘
+
+
+## Currency by client
+┌─────────────┬──────────┬──────────────┐
+│ client_code │ currency │ count_star() │
+│   varchar   │ varchar  │    int64     │
+├─────────────┼──────────┼──────────────┤
+│ BRANDA      │ GBP      │           25 │
+│ BRANDB      │ EUR      │           18 │
+└─────────────┴──────────┴──────────────┘
+
+
+## Timestamp formats by client
+┌──────────────────────┬─────────────┬───────────────────────────┬──────────────┐
+│         col          │ client_code │            fmt            │ count_star() │
+│       varchar        │   varchar   │          varchar          │    int64     │
+├──────────────────────┼─────────────┼───────────────────────────┼──────────────┤
+│ customers.updated_at │ BRANDA      │ 9999-99-99 99:99:99       │           14 │
+│ customers.updated_at │ BRANDB      │ 9999-99-99 99:99:99+99:99 │           12 │
+│ events.event_time    │ BRANDA      │ 9999-99-99 99:99:99       │           45 │
+│ events.event_time    │ BRANDB      │ 9999-99-99 99:99:99+99:99 │           34 │
+│ orders.updated_at    │ BRANDA      │ 9999-99-99 99:99:99       │           25 │
+│ orders.updated_at    │ BRANDB      │ 9999-99-99 99:99:99+99:99 │           18 │
+└──────────────────────┴─────────────┴───────────────────────────┴──────────────┘
+
+
+## UTC offsets used
+┌─────────────┬────────────┬───────────────────────────┬───────────────────────────┐
+│ client_code │ utc_offset │      min(updated_at)      │      max(updated_at)      │
+│   varchar   │  varchar   │          varchar          │          varchar          │
+├─────────────┼────────────┼───────────────────────────┼───────────────────────────┤
+│ BRANDB      │ +01:00     │ 2026-05-15 10:00:00+01:00 │ 2026-11-03 12:00:00+01:00 │
+└─────────────┴────────────┴───────────────────────────┴───────────────────────────┘
+
+
+## Soft-deleted orders
+┌─────────┬─────────────┬──────────┬─────────┬─────────────────────┐
+│  batch  │ client_code │ order_id │ status  │     deleted_at      │
+│ varchar │   varchar   │ varchar  │ varchar │       varchar       │
+├─────────┼─────────────┼──────────┼─────────┼─────────────────────┤
+│ 2       │ BRANDA      │ 10016    │ created │ 2026-11-03 10:00:00 │
+└─────────┴─────────────┴──────────┴─────────┴─────────────────────┘
+
+
+## Events for unknown orders
+┌─────────┬──────────┬─────────────┬──────────┬─────────┬────────────┬─────────────┐
+│  batch  │ event_id │ client_code │ order_id │ status  │ event_time │ inserted_at │
+│ varchar │ varchar  │   varchar   │ varchar  │ varchar │  varchar   │   varchar   │
+└─────────┴──────────┴─────────────┴──────────┴─────────┴────────────┴─────────────┘
+                                       0 rows                                     
+
+
+## Orders without events
+┌─────────────┬──────────┬─────────┐
+│ client_code │ order_id │ status  │
+│   varchar   │ varchar  │ varchar │
+└─────────────┴──────────┴─────────┘
+               0 rows             
+
+
+## Events inserted after event_time (late arriving)
+┌─────────┬──────────┬─────────────┬──────────┬─────────┬─────────────────────┬─────────────────────┐
+│  batch  │ event_id │ client_code │ order_id │ status  │     event_time      │     inserted_at     │
+│ varchar │ varchar  │   varchar   │ varchar  │ varchar │       varchar       │       varchar       │
+├─────────┼──────────┼─────────────┼──────────┼─────────┼─────────────────────┼─────────────────────┤
+│ 2       │ 90070    │ BRANDA      │ 10015    │ paid    │ 2026-11-02 14:59:00 │ 2026-11-02 15:01:00 │
+└─────────┴──────────┴─────────────┴──────────┴─────────┴─────────────────────┴─────────────────────┘
+
+
+## Latest event disagrees with orders.status
+┌─────────────┬──────────┬─────────┬───────────┐
+│ client_code │ order_id │ status  │ ev_status │
+│   varchar   │ varchar  │ varchar │  varchar  │
+└─────────────┴──────────┴─────────┴───────────┘
+                     0 rows                   
+
+
+## Status paths
+┌──────────────────────────────────────┬───────┐
+│                 path                 │   n   │
+│              varchar[]               │ int64 │
+├──────────────────────────────────────┼───────┤
+│ [created, reserved, paid]            │    13 │
+│ [created, reserved]                  │     9 │
+│ [created]                            │     5 │
+│ [created, reserved, cancelled]       │     2 │
+│ [created, reserved, paid, delivered] │     2 │
+│ [created, reserved, canceled]        │     1 │
+└──────────────────────────────────────┴───────┘
+
+
+## Orders paid/delivered with no paid event
+┌─────────────┬──────────┬─────────┐
+│ client_code │ order_id │ status  │
+│   varchar   │ varchar  │ varchar │
+└─────────────┴──────────┴─────────┘
+               0 rows             
+
+
+## Attribute codes and values
+┌────────────────┬─────────┬──────────────┐
+│ attribute_code │  value  │ count_star() │
+│    varchar     │ varchar │    int64     │
+├────────────────┼─────────┼──────────────┤
+│ deposit_paid   │ no      │            5 │
+│ deposit_paid   │ yes     │           27 │
+│ finance_type   │ cash    │           12 │
+│ finance_type   │ hp      │           10 │
+│ finance_type   │ pcp     │           11 │
+│ part_exchange  │ no      │           17 │
+│ part_exchange  │ yes     │           15 │
+└────────────────┴─────────┴──────────────┘
+
+
+## Orders without exactly one finance_type
+┌─────────────┬──────────┬───────┬────────────┐
+│ client_code │ order_id │   n   │    vals    │
+│   varchar   │ varchar  │ int64 │ varchar[]  │
+├─────────────┼──────────┼───────┼────────────┤
+│ BRANDA      │ 10007    │     2 │ [hp, cash] │
+└─────────────┴──────────┴───────┴────────────┘
+
+
+## Attribute delivery: orders in each batch's orders file vs its attributes file (F8)
+┌─────────┬───────────────┬────────┬─────────────────┐
+│  batch  │     kind      │ orders │ with_attributes │
+│ varchar │    varchar    │ int64  │      int64      │
+├─────────┼───────────────┼────────┼─────────────────┤
+│ 1       │ new order     │     30 │              30 │
+│ 2       │ changed order │      8 │               0 │
+│ 2       │ new order     │      2 │               2 │
+└─────────┴───────────────┴────────┴─────────────────┘
+
+
+## Attributes arrive in the same batch as the order's created event (F8 pattern)
+┌─────────┬────────────────┬────────────────────────┬────────────────────────────┬────────────────────────────┐
+│  batch  │ created_orders │ orders_with_attributes │ created_without_attributes │ attributes_without_created │
+│ varchar │     int64      │         int64          │           int64            │           int64            │
+├─────────┼────────────────┼────────────────────────┼────────────────────────────┼────────────────────────────┤
+│ 1       │             30 │                     30 │                          0 │                          0 │
+│ 2       │              2 │                      2 │                          0 │                          0 │
+└─────────┴────────────────┴────────────────────────┴────────────────────────────┴────────────────────────────┘
+
+
+## Attribute code sets per order
+┌─────────────────────────────────────────────┬────────┐
+│                    codes                    │ orders │
+│                  varchar[]                  │ int64  │
+├─────────────────────────────────────────────┼────────┤
+│ [deposit_paid, finance_type, part_exchange] │     32 │
+└─────────────────────────────────────────────┴────────┘
+
+
+## Attributes for unknown orders
+┌─────────────┬──────────┐
+│ client_code │ order_id │
+│   varchar   │ varchar  │
+└─────────────┴──────────┘
+          0 rows        
+
+
+## Customers in more than one batch
+┌─────────────┬─────────────┬───────────┬───────────┬────────────────────────────────────────────────────────────┐
+│ client_code │ customer_id │  batches  │  opt_in   │                         updated_at                         │
+│   varchar   │   varchar   │ varchar[] │ varchar[] │                         varchar[]                          │
+├─────────────┼─────────────┼───────────┼───────────┼────────────────────────────────────────────────────────────┤
+│ BRANDA      │ 1004        │ [2, 1]    │ [N, Y]    │ ['2026-11-03 08:00:00', '2026-09-23 09:00:00']             │
+│ BRANDB      │ 1002        │ [2, 1]    │ [N, Y]    │ ['2026-11-03 12:00:00+01:00', '2026-07-05 10:00:00+01:00'] │
+└─────────────┴─────────────┴───────────┴───────────┴────────────────────────────────────────────────────────────┘
+
+
+## Customer ids shared across clients
+┌─────────────┬────────────────────────────┐
+│ customer_id │ list(DISTINCT client_code) │
+│   varchar   │         varchar[]          │
+├─────────────┼────────────────────────────┤
+│ 1001        │ [BRANDB, BRANDA]           │
+│ 1003        │ [BRANDA, BRANDB]           │
+│ 1002        │ [BRANDA, BRANDB]           │
+└─────────────┴────────────────────────────┘
+
+
+## Orders whose customer is missing
+┌─────────────┬──────────┬─────────────┐
+│ client_code │ order_id │ customer_id │
+│   varchar   │ varchar  │   varchar   │
+└─────────────┴──────────┴─────────────┘
+                 0 rows               
+
