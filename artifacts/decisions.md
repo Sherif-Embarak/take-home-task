@@ -47,7 +47,11 @@ Format: context, options, decision, why. Newest at the bottom.
 ## D10. Timezones (F2): store UTC; BRANDA = Europe/London
 - **Decision:** All timestamps become UTC `timestamptz`. Offsets in the data (BRANDB) are used as written. Values with no offset (BRANDA) are read as `Europe/London` local time.
 - **Why:** A UK brand's MySQL most likely stores local time. In this sample it changes nothing for orders and events (all after the 25 Oct clock change), only for customer timestamps. To be confirmed with RockarTech.
-- **Production note:** The timezone for each client should be configuration (a client → timezone mapping), not hard-coded.
+- **Production note:** The timezone for each client is configuration (the `client_timezones` seed), not hard-coded.
+- **BRANDB:** the seed says `Europe/Amsterdam`. The evidence: all 12 customers have `.nl` emails and Dutch postcodes (`1011 AB` format), and every order is in EUR. It is only used if a value arrives **without** an offset (none do). Values with an offset are **trusted as written**.
+  - *History:* first added as an unstated guess, then removed after my pushback. Re-added once I saw the `.nl` evidence, now with the evidence written down.
+- **BRANDB's fixed `+01:00` (checked against both zones, see F2a):** 10 summer values all show `+01:00`, but Amsterdam would give +02:00. 72 winter values all show `+01:00`, but London would give +00:00. **Neither real zone fits.** A fixed `+01:00` fits all 82, which points to a hard-coded offset in the source or extract. My idea that the values had been converted to London time was ruled out by the winter values.
+  - *Impact:* all 10 summer values are `customers.updated_at`. No order or event falls in summer, so fct_orders and history are unaffected either way. Asked in the email.
 
 ## D11. Duplicates (F1): drop exact copies, hold back conflicts (revised after review, see D17)
 - **Decision:** Identical copies of a row are collapsed to one in staging and logged in `data_audit` (info). If the same key arrives with *different* content in one batch, those rows are **held back**: logged in `data_audit` as `error`, the record keeps its last good state, and the rest of the batch loads. A warn-level test reports the number held back.
@@ -97,14 +101,20 @@ Format: context, options, decision, why. Newest at the bottom.
   - **Batch-level problems: stop the load.** Examples: a missing file, missing or renamed columns, an unreadable CSV. Nothing in that batch is written.
   - Tests on how many rows were held back are **warn** level. Tests on the integrity of the models built (unique keys, history without overlaps) stay **error** level.
 - **Why:** Bad rows can't corrupt good data, every problem is visible in one place, and a single odd row can't block the whole batch.
-- **Timezones:** each client's timezone comes from a seed, `client_timezones` (BRANDA → Europe/London, BRANDB → Europe/Amsterdam, the latter used only when a value has no offset). A client missing from the seed is held back, never assigned a guessed timezone.
+- **Timezones:** each client's timezone comes from a seed, `client_timezones` (BRANDA → Europe/London, BRANDB → Europe/Amsterdam, see D10). A client missing from the seed is held back as `unknown client_code`. A value with no offset for a client with no timezone is held back as `bad timestamp`. Nothing is ever given a guessed timezone.
 
-## Open questions for RockarTech (go in the README and the email)
-1. BRANDA timestamps have no offset. Are they UK local time (our assumption, D10)?
-2. BRANDB timestamps always carry `+01:00`, even in July, which is not the correct summer offset for any EU zone. Are they true moments in time (our assumption), or local clock times with a wrong fixed offset? If the latter, every BRANDB summer time is off by an hour.
-3. Order 10007 has two finance_type rows (`cash`, `hp`). Which is correct, and can this happen in the source (D8)?
-4. Are order attributes written only when an order is created (A1 / D13), and can they be deleted?
-5. Does the extract select rows by write time, with a separate cut-off per client, and is the cut-off inclusive (D16)?
+## Open questions for RockarTech, and assumptions (reviewed with me)
+**Email (the answer would change the output):**
+1. Order 10007 has two finance_type rows (`cash`, `hp`). Which is correct, and can an order have more than one (D8)?
+2. BRANDB timestamps always carry `+01:00`, even in summer (Amsterdam would be +02:00). Are they true UTC+1 times (our assumption), or Amsterdam clock times with a wrong offset? Only customer timestamps are affected in the sample.
+3. *(Optional, yes/no)* Are order attributes written only when an order is created (A1 / D13)?
+
+**Assumptions for the README (not asked, because a reasonable default exists or there is no evidence either way):**
+- **A2. Statuses:** created, reserved, paid, delivered, cancelled is the complete list. Anything else is held back as a safety net (D14, D17).
+- **A3. Timestamps are trusted as written.** BRANDA has no offset and is read as Europe/London. BRANDB sends an explicit offset, used as is (Europe/Amsterdam is the fallback, never used in the sample). BRANDB's always-`+01:00` offset is asked about in the email (question 2).
+- **A4. `first_paid_at`** = the earliest `paid` event. In the sample every order has at most one `paid` event and none goes paid → cancelled, so repeated payments are untested.
+- **A5. The extract selects by write time,** with a separate cut-off per client (inferred, D16). The design doesn't depend on it: an overlap gives duplicates that are dropped, a late row is merged in by key, and a reload replaces that batch.
+- **Known gap: hard deletes.** An order deleted outright in the source never appears in a batch and would stay in `fct_orders`. The source uses soft deletes (`deleted_at`), so this is noted, not asked.
 
 ## D18. Raw ingestion design (step 3)
 - **Command:** `python -m ingestion.load_batch <batch_folder> [--db path]`. It will be wrapped by the single load command in step 9.
@@ -134,3 +144,13 @@ Format: context, options, decision, why. Newest at the bottom.
 - **Decision:** views.
 - **Why:** At this data size they're simple and always correct. Reloading a batch changes raw, and staging follows automatically. The incremental work (D16) belongs in the history and `fct_orders` models.
 - **Production note:** at volume, staging would become incremental (or the raw tables would be partitioned by batch).
+
+## D21. Staging design (step 4)
+- **One view per raw table** (`stg_orders`, `stg_order_status_history`, `stg_order_attributes`, `stg_customers`). Each is **1:1 with raw**: no dedupe and no filtering. Dedupe, latest version and conflicts are handled in the next layer.
+- **Typing:** timestamps go through the `to_utc` macro. An explicit offset is used as written. A value with no offset is read as local time in the client's timezone from the `client_timezones` seed. If the client has no timezone (BRANDB), it becomes null and is held back. Then `try_cast`, so a bad value becomes null instead of failing the build. Prices become `decimal(12,2)`, and `marketing_opt_in` Y/N becomes a boolean.
+- **IDs stay text.** They are only used as keys, and casting them could fail on a new client's format.
+- **Statuses:** the `normalise_status` macro (lowercase, cancel spellings → `cancelled`). `status_raw` keeps the original for the audit.
+- **Unknown client** is checked by whether the client is in the seed (`is_known_client`), not by whether it has a timezone.
+- **`_issue` column:** null when the row is fine, otherwise the first problem found: `unknown client_code`, `unknown status`, `bad timestamp`, `bad deleted_at`, `bad total_price`, `bad marketing_opt_in`, `empty value`. Rows with an `_issue` are held back downstream and reported in `data_audit` (D17).
+- **Session timezone UTC** (profiles.yml), so timestamps always display in UTC.
+- **Tested by hand:** batches 1+2 give 0 issues. BRANDA summer customer times shift −1h and winter times don't. BRANDB `+01:00` shifts −1h. All cancel spellings map to `cancelled`. A test batch with five bad orders gets the right `_issue` on each one.

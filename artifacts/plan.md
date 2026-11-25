@@ -6,7 +6,7 @@ Work step by step. Record each decision in [decisions.md](decisions.md) before m
 - [x] 1. Project skeleton: Python env, dbt-duckdb, folder layout, .gitignore
 - [x] 2. Data profiling: document every issue in data-findings.md
 - [x] 3. Raw ingestion (Python): batch folder -> raw tables with batch metadata, idempotent
-- [ ] 4. Staging models: types, UTC timestamps, normalised statuses, dedupe
+- [x] 4. Staging models: types, UTC timestamps, normalised statuses, dedupe
 - [ ] 5. Status history model (valid_from / valid_to)
 - [ ] 6. fct_orders (current state, finance type, first paid time)
 - [ ] 7. Incrementality: batch 1 -> batch 2 correct; reload batch = no change

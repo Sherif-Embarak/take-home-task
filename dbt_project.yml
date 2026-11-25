@@ -6,6 +6,7 @@ profile: rockar_orders
 model-paths: ["models"]
 test-paths: ["tests"]
 macro-paths: ["macros"]
+seed-paths: ["seeds"]
 target-path: "target"
 clean-targets: ["target", "dbt_packages"]
 
@@ -20,3 +21,11 @@ models:
     marts:
       +schema: marts
       +materialized: table
+
+seeds:
+  rockar_orders:
+    +schema: seeds
+    client_timezones:
+      +column_types:
+        client_code: varchar
+        timezone: varchar

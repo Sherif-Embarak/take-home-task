@@ -1,0 +1,12 @@
+version: 2
+
+sources:
+  - name: raw
+    description: Batch extracts loaded as text by ingestion/load_batch.py (D18).
+    schema: raw
+    tables:
+      - name: orders
+      - name: order_status_history
+      - name: order_attributes
+      - name: customers
+      - name: _load_log

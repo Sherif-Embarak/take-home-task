@@ -6,3 +6,5 @@ rockar_orders:
       type: duckdb
       path: "{{ env_var('DUCKDB_PATH', 'warehouse/rockar.duckdb') }}"
       threads: 4
+      settings:
+        timezone: UTC   # show timestamptz values in UTC
