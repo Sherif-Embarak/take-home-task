@@ -49,9 +49,10 @@ Format: context, options, decision, why. Newest at the bottom.
 - **Why:** A UK brand's MySQL most likely stores local time. In this sample it changes nothing for orders and events (all after the 25 Oct clock change), only for customer timestamps. To be confirmed with RockarTech.
 - **Production note:** The timezone for each client should be configuration (a client → timezone mapping), not hard-coded.
 
-## D11. Duplicates (F1): drop exact copies, fail on conflicts
-- **Decision:** Identical copies of a row are collapsed to one in staging and logged in `data_audit`. If the same key arrives with *different* content in one batch, a test fails.
-- **Why:** Exact copies are harmless noise from the extract. Conflicting versions are a source bug that must not pass silently.
+## D11. Duplicates (F1): drop exact copies, hold back conflicts (revised after review, see D17)
+- **Decision:** Identical copies of a row are collapsed to one in staging and logged in `data_audit` (info). If the same key arrives with *different* content in one batch, those rows are **held back**: logged in `data_audit` as `error`, the record keeps its last good state, and the rest of the batch loads. A warn-level test reports the number held back.
+- **Why:** Exact copies are harmless noise from the extract. Conflicting versions are a source bug that must not pass silently, but it shouldn't stop every other order from loading.
+- **Original version:** a test failing and stopping the build. Changed after the independent review pointed out that a hard stop on the reviewers' batch means no output at all.
 
 ## D12. `data_audit` table for warnings, errors and normalisations
 - **Proposed by:** me (the candidate). Agreed.
@@ -88,3 +89,48 @@ Format: context, options, decision, why. Newest at the bottom.
 - History and `first_paid_at` are recomputed for every order touched by the batch, so late events can be inserted between known events (L2, L3).
 - History rows carry `batch_id` / `inserted_at`, so "what we knew then" can be reconstructed (L4).
 - Late events, orphans and early-arriving facts are logged to `data_audit`.
+
+## D17. Failure policy: hold back bad rows, stop on bad batches
+- **Context:** The independent review (see ai-usage.md) pointed out a conflict. "Fail loud" stops the load, but the reviewers will run our command on an unseen batch and expect output.
+- **Decision:**
+  - **Row-level problems: hold back the row, log it, keep loading.** Examples: same key with different content (D11), a `client_code` with no timezone mapping (D10), an unparseable timestamp or number, an unknown status (D14). The rows go to `data_audit` with `error` severity, and the affected record keeps its last good state.
+  - **Batch-level problems: stop the load.** Examples: a missing file, missing or renamed columns, an unreadable CSV. Nothing in that batch is written.
+  - Tests on how many rows were held back are **warn** level. Tests on the integrity of the models built (unique keys, history without overlaps) stay **error** level.
+- **Why:** Bad rows can't corrupt good data, every problem is visible in one place, and a single odd row can't block the whole batch.
+- **Timezones:** each client's timezone comes from a seed, `client_timezones` (BRANDA → Europe/London, BRANDB → Europe/Amsterdam, the latter used only when a value has no offset). A client missing from the seed is held back, never assigned a guessed timezone.
+
+## Open questions for RockarTech (go in the README and the email)
+1. BRANDA timestamps have no offset. Are they UK local time (our assumption, D10)?
+2. BRANDB timestamps always carry `+01:00`, even in July, which is not the correct summer offset for any EU zone. Are they true moments in time (our assumption), or local clock times with a wrong fixed offset? If the latter, every BRANDB summer time is off by an hour.
+3. Order 10007 has two finance_type rows (`cash`, `hp`). Which is correct, and can this happen in the source (D8)?
+4. Are order attributes written only when an order is created (A1 / D13), and can they be deleted?
+5. Does the extract select rows by write time, with a separate cut-off per client, and is the cut-off inclusive (D16)?
+
+## D18. Raw ingestion design (step 3)
+- **Command:** `python -m ingestion.load_batch <batch_folder> [--db path]`. It will be wrapped by the single load command in step 9.
+- **`batch_id` = the folder name** (e.g. `batch_1`). Loading the same folder again counts as a reload of that batch. Risk: a *different* folder with the same name would replace that batch. `raw._load_log` keeps a fingerprint (sha256) of every file loaded, so it can be spotted.
+- **Raw tables** `raw.orders`, `raw.order_status_history`, `raw.order_attributes`, `raw.customers`: contract columns only, **all as text and exactly as in the file** (empty stays `''`). Plus `_source_row_number` (line in the file, needed for D8), `_batch_id`, `_source_file`, `_loaded_at`.
+- **Idempotent:** one transaction per batch deletes the batch's raw rows and inserts them again. A failure before the commit writes nothing.
+- **Batch-level checks (D17), which reject the whole batch with exit code 1 and write nothing:** missing file, missing contract column, a row with the wrong number of fields.
+- **Extra columns** are ignored. This is a known gap: they are not reported (noted for the README).
+- **Parsing:** Python's `csv` module with `newline=""`, so `\r\n` endings and quoted commas or line breaks are handled. Row-by-row inserts are fine at this size. At production volume this would be DuckDB `COPY` / `read_csv`.
+- **Kept simple on purpose** (straightforward, concise code). No custom exception classes, no special lock handling (DuckDB's own error already names the process holding the lock), and no reload-diff reporting.
+- **Tested by hand (to become automated tests in step 8):** load 1 → 2 → reload 1 gives the same row counts. Missing file, missing column and ragged row are rejected with nothing written. An extra column is ignored. A quoted comma and line break are kept intact.
+
+## D19. Reconciliation checks (built in step 8 as dbt tests)
+- **Why:** Show the batch was loaded completely and correctly, not just that the models run. Implemented as plain dbt tests, with no extra framework.
+- **R1. Rows in = rows out (error):**
+  - File → raw: for every batch, `raw._load_log.row_count` equals the rows in the raw table.
+  - Raw → fct: distinct `(client_code, order_id)` in raw = rows in `fct_orders` + orders held back (D17). With the duplicates dropped, every raw row is accounted for in `data_audit`.
+- **R2. One source against another (warn + `data_audit`):**
+  - `orders.status` = the latest event status in the history.
+  - `orders.created_at` = the time of the `created` event.
+  - Every paid or delivered order has a `first_paid_at`.
+- **R3. Money totals (error):** `sum(total_price)` and order count per client and currency match between raw (latest version of each order) and `fct_orders`.
+- **Not possible yet (README, production):** reconciling against the source system itself. Ask RockarTech for a manifest in each batch (row counts per file, extract window) so R1 can start from the source's own numbers.
+
+## D20. Staging models are views
+- **Options:** views, rebuilt from all raw rows on every query; incremental tables.
+- **Decision:** views.
+- **Why:** At this data size they're simple and always correct. Reloading a batch changes raw, and staging follows automatically. The incremental work (D16) belongs in the history and `fct_orders` models.
+- **Production note:** at volume, staging would become incremental (or the raw tables would be partitioned by batch).

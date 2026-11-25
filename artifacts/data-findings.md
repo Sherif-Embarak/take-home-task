@@ -30,13 +30,14 @@ Status: **open** = needs a decision · **decided** = handling agreed (see decisi
 | F9 | **Customer changes between batches** | BRANDA 1004 and BRANDB 1002: marketing_opt_in Y→N in batch_2 | Proposed: `dim_customers` as SCD2 built from all raw versions (valid_from = `updated_at`). See D15. | decided (D15) |
 | F10 | **Personal data** in customers | email, first_name, postcode | Keep out of fct_orders and expose only the customer key. Note masking/access in the README. | decided (D14) |
 | F11 | Each client uses **one currency** | BRANDA = GBP, BRANDB = EUR | Keep `currency` beside `total_price`. Don't sum across clients without conversion. | ok |
+| F12 | Files use **Windows line endings** (`\r\n`) | Every CSV in both batches | The loader reads with the `csv` module and `newline=""`, so there's nothing to clean. Found when a hand-made test file broke. | ok |
 
 ## Checked and clean (good candidates for tests)
 - No events, attributes or orders refer to an order or customer that doesn't exist.
 - Every order has at least one status event.
 - For every order, the latest event status matches `orders.status` (once casing is fixed).
 - Every paid/delivered order has exactly one `paid` event, so `first_paid_at` is always available.
-- Event IDs increase with event_time. There are no ties on `(order, event_time)`.
+- **Within each order**, event IDs increase with event_time, and there are no ties on `(order, event_time)`. This does **not** hold across all events: 90070 (event_time 14:59:00) has a higher ID than 90069 (14:59:40), because of the late arrival in F6. A late event could break it even within one order, so the test is per order, at warn level.
 - Every status path is a prefix of created → reserved → paid → delivered, or created → reserved → cancelled. There are no backward moves.
-- `order_ref` = `A-`/`B-` + order_id for every row.
+- `order_ref` = `A-`/`B-` + order_id for every row. This describes the sample only. **Not a gate**: a new client could use another format.
 - `total_price` always has 2 decimal places, and nothing is null in key columns.
