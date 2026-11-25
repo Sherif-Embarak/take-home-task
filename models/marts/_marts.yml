@@ -27,3 +27,34 @@ models:
         description: Batch the event first arrived in.
       - name: _loaded_at
         description: Latest load that touched this order. Watermark for incremental runs; not a business column.
+
+  - name: fct_orders
+    description: >
+      One row per order with its current state (latest valid order row), finance type and first paid time.
+      Contains no personal data; join to customers on (client_code, customer_id) if needed.
+      Soft-deleted orders are kept and flagged (is_deleted). Filter them out for most reporting.
+    columns:
+      - name: client_code
+      - name: order_id
+      - name: customer_id
+      - name: order_ref
+      - name: status
+        description: Current normalised status, from the latest order row.
+      - name: total_price
+      - name: currency
+        description: GBP for BRANDA, EUR for BRANDB. Don't sum across currencies.
+      - name: finance_type
+        description: cash, hp or pcp. If the source sent two values, the last row in the file wins (see has_finance_type_conflict).
+      - name: has_finance_type_conflict
+        description: True when the source sent more than one finance_type for the order in the same batch.
+      - name: has_part_exchange
+      - name: is_deposit_paid
+      - name: first_paid_at
+        description: UTC time of the order's earliest 'paid' event (business time, not load time).
+      - name: created_at
+      - name: updated_at
+        description: UTC time the order row was last written in the source.
+      - name: is_deleted
+      - name: deleted_at
+      - name: _loaded_at
+        description: Latest load that touched this order. Watermark for incremental runs; not a business column.
