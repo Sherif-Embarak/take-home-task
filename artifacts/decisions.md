@@ -154,3 +154,11 @@ Format: context, options, decision, why. Newest at the bottom.
 - **`_issue` column:** null when the row is fine, otherwise the first problem found: `unknown client_code`, `unknown status`, `bad timestamp`, `bad deleted_at`, `bad total_price`, `bad marketing_opt_in`, `empty value`. Rows with an `_issue` are held back downstream and reported in `data_audit` (D17).
 - **Session timezone UTC** (profiles.yml), so timestamps always display in UTC.
 - **Tested by hand:** batches 1+2 give 0 issues. BRANDA summer customer times shift −1h and winter times don't. BRANDB `+01:00` shifts −1h. All cancel spellings map to `cancelled`. A test batch with five bad orders gets the right `_issue` on each one.
+
+## D22. Status history: incremental model built from events (step 5)
+- **Models:** `int_order_events` (view) keeps valid events only, one row per `(client_code, event_id)`. Exact copies are dropped, and an event_id with conflicting content is held back. `fct_order_status_history` (incremental) has one row per status, with `valid_from` = event_time, `valid_to` = the next event's time, and `is_current`.
+- **Incremental (option A, chosen):** `delete+insert` on `(client_code, order_id)`. Each run finds the orders with events loaded since the last run (`_loaded_at` > the max in the table) and rebuilds them from **all** their events. A late event can land anywhere in the timeline, and reloading a batch recomputes the same orders with the same result.
+- **Ordering:** by `event_time`, then `inserted_at`, then `event_id` to break ties.
+- **Intermediate models are views** (changed from table). They're cheap at this size, and it keeps one fewer copy of the data.
+- **Tested by hand (to automate in steps 7–8):** batch 1 → batch 2 incrementally gives the same result as a full refresh, and reloading batch 1 changes nothing (79 rows = 81 raw − 2 duplicates; 32 orders, one current row each). 10015's late payment 90070 closes `reserved` at 14:59:00 (L1). A made-up late event between two known events is placed correctly, and the incremental result still equals a full refresh (L2).
+- **Known behaviour:** two consecutive events with the same status (e.g. reserved → reserved) stay as two rows. It's an event log, and nothing is merged. Not seen in real data.

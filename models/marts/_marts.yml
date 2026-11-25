@@ -1,0 +1,29 @@
+version: 2
+
+models:
+  - name: fct_order_status_history
+    description: >
+      One row per status an order was in, from valid_from until valid_to (null = still current).
+      Built from status events (business time). Incremental: orders touched by new batches are
+      rebuilt from all their events, so late events land in the right place.
+      Status of every order at a point in time:
+      `select * from marts.fct_order_status_history
+       where valid_from <= '2026-11-02 15:00+00' and (valid_to > '2026-11-02 15:00+00' or valid_to is null)`
+    columns:
+      - name: client_code
+      - name: order_id
+      - name: event_id
+        description: Source event that started this status.
+      - name: status
+        description: Normalised status (created, reserved, paid, delivered, cancelled).
+      - name: valid_from
+        description: UTC time the order entered this status (event_time).
+      - name: valid_to
+        description: UTC time of the order's next status; null if this is the current status.
+      - name: is_current
+      - name: inserted_at
+        description: UTC time the event was written in the source. Later than valid_from for late events.
+      - name: _batch_id
+        description: Batch the event first arrived in.
+      - name: _loaded_at
+        description: Latest load that touched this order. Watermark for incremental runs; not a business column.

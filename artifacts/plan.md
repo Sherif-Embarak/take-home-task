@@ -7,7 +7,7 @@ Work step by step. Record each decision in [decisions.md](decisions.md) before m
 - [x] 2. Data profiling: document every issue in data-findings.md
 - [x] 3. Raw ingestion (Python): batch folder -> raw tables with batch metadata, idempotent
 - [x] 4. Staging models: types, UTC timestamps, normalised statuses, dedupe
-- [ ] 5. Status history model (valid_from / valid_to)
+- [x] 5. Status history model (valid_from / valid_to)
 - [ ] 6. fct_orders (current state, finance type, first paid time)
 - [ ] 7. Incrementality: batch 1 -> batch 2 correct; reload batch = no change
 - [ ] 8. Tests (dbt + load-level checks), including a made-up fixture batch in `tests/fixtures/` that exercises L2/L3 (late event between known events; earlier `paid` arriving late), automated versions of the step-3 ingestion checks (D18), and reconciliation checks R1–R3 (D19)
