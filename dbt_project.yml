@@ -21,6 +21,9 @@ models:
     marts:
       +schema: marts
       +materialized: table
+    audit:
+      +schema: audit
+      +materialized: table
 
 seeds:
   rockar_orders:

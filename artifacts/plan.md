@@ -13,4 +13,11 @@ Work step by step. Record each decision in [decisions.md](decisions.md) before m
 - [ ] 8. Tests (dbt + load-level checks), including a made-up fixture batch in `tests/fixtures/` that exercises L2/L3 (late event between known events; earlier `paid` arriving late), automated versions of the step-3 ingestion checks (D18), and reconciliation checks R1–R3 (D19)
 - [ ] 9. Single load command (`make load BATCH=...`)
 - [ ] 10. CSV exports of fct_orders and status history after batches 1+2
-- [ ] 11. README: setup, run, assumptions (A1… from decisions.md), open questions for RockarTech, known gaps, production readiness, AI usage
+- [ ] 11. README, **short (1–2 pages)**, with `artifacts/` linked as an appendix:
+  1. What this is (one paragraph) + model diagram (raw → staging → intermediate → marts)
+  2. Setup and the single load command
+  3. What happens on a new batch (rejected vs held back vs loaded; `data_audit`)
+  4. Key assumptions (A1–A5) and open questions (email)
+  5. Tests and known gaps
+  6. Before production (manifest/control totals, incremental staging at volume, hard deletes, customers SCD2, monitoring)
+  7. How AI was used (summary; detail in artifacts/ai-usage.md)

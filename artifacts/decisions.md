@@ -58,19 +58,19 @@ Format: context, options, decision, why. Newest at the bottom.
 - **Why:** Exact copies are harmless noise from the extract. Conflicting versions are a source bug that must not pass silently, but it shouldn't stop every other order from loading.
 - **Original version:** a test failing and stopping the build. Changed after the independent review pointed out that a hard stop on the reviewers' batch means no output at all.
 
-## D12. `data_audit` table for warnings, errors and normalisations
-- **Proposed by:** me (the candidate). Agreed.
-- **Idea:** One table recording every data-quality event the pipeline handles: duplicates dropped, statuses normalised, conflicts resolved, soft deletes, late events, and so on. Columns roughly: `batch_id`, `check_name`, `severity` (info / warn / error), `source_table`, `client_code`, `record_key`, `detail`, `action_taken`, `detected_at`.
-- **Why:** It records what was checked and decided, visible per batch, which is exactly what the brief asks about. It also lets the reviewers query what happened on their unseen batch.
-- **Relationship to dbt tests:** dbt tests stay the gates (`error` severity stops the build). `data_audit` is the record of everything handled without stopping.
-- **Design details:** to be settled in steps 3–4.
+## D12. `data_audit`: one minimal model (revised after the second review)
+- **Proposed by:** me (the candidate). Narrowed down after the second independent review warned against turning it into a framework.
+- **What:** one dbt model, `audit.data_audit` (own folder and schema: it reports on the pipeline, it is not a business mart), rebuilt every run from staging. A plain `union all` of a few selects, one per kind of issue. Columns: `batch_id`, `source_table`, `client_code`, `record_key`, `issue`, `action`.
+- **What it lists:** rows held back because of an `_issue` (D17); held-back conflicts (same key with different content, D11); exact duplicate rows dropped (F1); the finance_type conflict (D8); orders with no finance_type (D13 monitoring); statuses changed by normalisation (D14); late events (D16); soft deletes (D9).
+- **Not in it:** severity levels, timestamps of detection, Python. Severity lives in the dbt tests (warn vs error). `data_audit` is only the list of what was handled and how.
+- **Why:** it answers "what did the pipeline do with our batch?" with one query: `select * from audit.data_audit where batch_id = 'batch_3'`.
 
 ## D13. Order attributes are set once, at order creation (assumption A1)
 - **Found by:** me (the candidate), checking order_status_history against order_attributes. AI checked it again with queries.
 - **Evidence:** In both batches, the orders with attribute rows are exactly the orders whose `created` event is in that batch: 30/30 in batch 1, 2/2 in batch 2. None are missing and none are extra. Each order has 3 attributes (10007 has 4 because of its finance_type conflict, D8). The 8 orders that changed in batch 2 came with no attribute rows. That also explains why 10007's attributes appear only in batch 1, where it was created.
 - **Assumption:** Attributes are written when an order is created and are not resent afterwards. A missing attribute row in a later batch means "unchanged", never "deleted".
 - **Handling:** Upsert per `(client_code, order_id, attribute_code)`. This is correct under the assumption, and still safe if attributes do start arriving later (e.g. a finance type changed after creation).
-- **Monitoring:** Two `data_audit` warnings: attributes arriving for an order created in an earlier batch, and a newly created order with no attributes or missing any of the three codes. Either would mean the assumption needs revisiting.
+- **Monitoring:** `data_audit` lists any order with no finance_type. That would mean the assumption needs revisiting (kept to one check, see D12).
 - **Limits:** Two batches is a small sample. The rule is inferred, not confirmed. Deleted attributes can't be detected. To be confirmed with RockarTech.
 
 ## D14. Status normalisation, business time, personal data (F3, F6, F10): approved defaults
@@ -78,13 +78,11 @@ Format: context, options, decision, why. Newest at the bottom.
 - **F6:** Business times (history `valid_from` / `valid_to`, `first_paid_at`) come from `event_time`. `inserted_at` / `updated_at` are only used to pick the latest version of a row and to detect late arrivals.
 - **F10:** No personal data (email, first_name, postcode) in fct_orders. Only `customer_id`. Masking and access are covered in the README.
 
-## D15. Customers as SCD2, with no point-in-time join in fct_orders (approved)
+## D15. Customers: not modelled beyond staging (revised after the second review)
 - **Question (from me):** Should customers be SCD2, and do we need a point-in-time join to the fact?
-- **Proposal:** Yes to SCD2, no to the point-in-time join.
-  - `dim_customers` is built from all raw customer versions: `valid_from = updated_at`, `valid_to = lead(updated_at)`, `is_current`. It's the same window pattern as the status history, so it can be rebuilt from raw and gives the same result if reloaded. dbt snapshots are not used (same reasoning as D4).
-  - Worth it mainly for `marketing_opt_in`. Consent history matters under GDPR/PECR, and Y→N changes already appear in batch 2.
-  - fct_orders holds only `customer_id`, with no customer attributes (D14/F10), so **no point-in-time join is needed**. If a consumer needs "the customer as at order time", the join is `customer_id` + `created_at between valid_from and valid_to`. Documented, not built.
-- **Limit:** We only see one version per batch. Changes between two extracts are collapsed into one.
+- **First answer:** build `dim_customers` as SCD2 for consent history (`marketing_opt_in` changes Y→N in batch 2).
+- **Revised:** **not built.** The brief never asks for customers, and fct_orders only needs `customer_id` (F10). Building SCD2 anyway would be gold-plating a "first slice". Pointed out by the second independent review, and I agreed.
+- **What remains:** `stg_customers` (typed, UTC) exists. The README notes how it would be done: SCD2 built from all raw versions (`valid_from = updated_at`, `valid_to = lead(updated_at)`), joined to an order with `customer_id` + `created_at between valid_from and valid_to`.
 
 ## D16. Late-arriving data (approved). Detail in late-arriving.md
 - Incremental processing never uses `event_time` as a watermark (it would drop 90070, L1).
@@ -165,8 +163,25 @@ Format: context, options, decision, why. Newest at the bottom.
 
 ## D23. fct_orders (step 6)
 - **Current state from the order row (option A, chosen).** It's the source's own statement of current status, and it carries the soft delete. Status times come from events. A mismatch between the order row and the history becomes reconciliation check R2.
-- **`int_orders` (view):** the latest valid version per order, by `updated_at` (then `_loaded_at`, then row number). It's never "last loaded", so reloading an old batch can't overwrite newer data (L6). If the same `(order, updated_at)` arrives with different content, that version is held back and the previous good version is used (D11).
+- **`int_orders` (view):** the latest valid version per order, by `updated_at` (then `_loaded_at`, then row number). It's never "last loaded", so reloading an old batch can't overwrite newer data (L6). If the same `(order, updated_at)` arrives with different content, **all** those copies are held back and the order falls back to its latest version that is not in conflict (D11). Neither conflicting copy can be trusted, and this gives the same answer whatever order the batches load in.
 - **`int_order_attributes` (view):** pivots the attributes into columns. Each attribute keeps its latest value (later batch, then later row in the file), which is the upsert per attribute from D13. `has_finance_type_conflict` is set when the winning batch had more than one finance_type value (D8). `part_exchange` and `deposit_paid` are included as booleans, since it costs nothing extra.
 - **`first_paid_at`** = the earliest `paid` event_time, taken from `int_order_events` directly, not from the history mart, so the two incremental models don't depend on each other.
-- **Incremental:** `delete+insert` on `(client_code, order_id)`. An order is rebuilt when any of its order, attribute or event rows were loaded since the last run.
+- **Incremental:** `delete+insert` on `(client_code, order_id)`. An order is rebuilt when any of its source rows (order, attribute or event, **valid or held back**) were loaded since the last run. This is taken from staging, not from the intermediate models. See the bug fix in D24.
 - **Tested by hand:** batch 1 → 2 incrementally = full refresh, and reloading batch 1 or batch 2 = no change (both marts). 32 orders, all with a finance_type. 15 paid/delivered orders, all with `first_paid_at`. 10007 = `hp` + conflict flag. 10015 first paid at 14:59:00 (late event). 10016 `is_deleted`. Current-status counts equal the history's current rows (3/5/2/13/9). A conflicting version of 10002 was held back (price unchanged), and a newer version of 10003 was applied.
+
+## D24. Bug fix: decide which orders to rebuild from staging, not from the cleaned models
+- **Found while testing `data_audit`** with a made-up batch where order 10002 arrives with the same `updated_at` as batch 2 but a different price.
+- **Bug:** both marts picked the orders to rebuild from the *cleaned* intermediate models. A held-back conflict removes rows from those models, so the order didn't look new and wasn't rebuilt. It kept its old values, while a full refresh gave a different answer (incremental ≠ full refresh). Conflicting events affected the history model in the same way.
+- **Fix:** a small model, `int_order_loads`, gives the latest `_loaded_at` of **any** staging row for the order, valid or held back. Both marts read it, so the marts read only intermediate models (staging is read only by intermediate and by `audit.data_audit`, whose job is to report what intermediate drops). An order is rebuilt when that is newer than the table's watermark, and the value is stored as the new watermark.
+- **Regression test (by hand, to automate in step 7):** batch 1, batch 2, reload 1, reload 2, the conflict batch, the late-event batch and the bad-rows batch, one after another. After each, the incremental result equals a full refresh for both marts, and the reloads equal the state before them.
+- **Also changed:** `data_audit`'s "no finance_type" check now comes from `int_orders`, so it carries a `batch_id`.
+
+## D25. Customer history (SCD2): not built
+- **Evidence:** 2 of 26 customers change across batches 1 and 2 (BRANDA 1004, BRANDB 1002). Both changes are `marketing_opt_in` going from true to false. Every order has a matching customer.
+- **Decision:** don't build customer SCD2. The brief asks for no customer columns, and for marketing consent the current value is the one that matters. SCD2 would also multiply copies of personal data and make GDPR erasure harder. Extends D15.
+- **If it were needed:** a plain model over `stg_customers`, using the same pattern as `fct_order_status_history`: `valid_from = updated_at`, `valid_to = lead(updated_at)`. It can be fully rebuilt, places a late version correctly, and our regression covers it. Orders would join on `created_at` between `valid_from` and `valid_to`.
+- **Why not a dbt snapshot:**
+  1. it is stored state that can't be rebuilt: a dropped table loses the history, and there is no full refresh to compare against;
+  2. it depends on run order: two batches loaded before one snapshot run lose the version in between;
+  3. its timestamp strategy ignores an older version that arrives late.
+  A snapshot suits sources that overwrite rows in place. Ours keeps every version in raw.

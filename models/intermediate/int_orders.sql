@@ -1,7 +1,7 @@
 -- Latest valid version of each order (D11, D17, late-arriving.md L6).
 -- Latest = highest updated_at, never "last loaded", so reloading an old batch can't overwrite newer data.
--- If the same order and updated_at arrive with different content, that version is held back
--- and the previous good version is used.
+-- If the same order and updated_at arrive with different content, all those copies are held back
+-- and the order falls back to its latest version that is not in conflict.
 with valid as (
     select * from {{ ref('stg_orders') }}
     where _issue is null

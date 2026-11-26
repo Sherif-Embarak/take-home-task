@@ -1,0 +1,15 @@
+version: 2
+
+models:
+  - name: data_audit
+    description: >
+      What the pipeline did with each batch: rows held back, dropped, normalised or flagged, and why.
+      Rebuilt every run. Example: select * from audit.data_audit where batch_id = 'batch_3'
+    columns:
+      - name: batch_id
+      - name: source_table
+      - name: client_code
+      - name: record_key
+        description: order_id, event_id, customer_id, or order_id/attribute_code.
+      - name: issue
+      - name: action

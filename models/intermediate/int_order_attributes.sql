@@ -21,8 +21,7 @@ select
     max(case when attribute_code = 'finance_type' then value end)                     as finance_type,
     bool_or(attribute_code = 'finance_type' and values_in_batch > 1)                  as has_finance_type_conflict,
     max(case when attribute_code = 'part_exchange' then value = 'yes' end)            as has_part_exchange,
-    max(case when attribute_code = 'deposit_paid' then value = 'yes' end)             as is_deposit_paid,
-    max(_loaded_at)                                                                   as _loaded_at
+    max(case when attribute_code = 'deposit_paid' then value = 'yes' end)             as is_deposit_paid
 from ranked
 where row_rank = 1
 group by client_code, order_id

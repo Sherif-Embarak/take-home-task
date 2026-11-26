@@ -6,7 +6,8 @@
 
 -- One row per order with its current state, finance type and first paid time.
 -- Current state comes from the latest order row. Status times come from events (D14, D22).
--- Incremental: orders with any new order, attribute or event row since the last run are rebuilt.
+-- Incremental: an order is rebuilt when any of its source rows (order, attribute or event,
+-- valid or held back) arrived since the last run.
 
 with orders as (
     select * from {{ ref('int_orders') }}
@@ -20,21 +21,14 @@ events as (
     select
         client_code,
         order_id,
-        min(case when status = 'paid' then event_time end) as first_paid_at,
-        max(_loaded_at)                                    as _loaded_at
+        min(case when status = 'paid' then event_time end) as first_paid_at
     from {{ ref('int_order_events') }}
     group by client_code, order_id
-)
+),
 
-{% if is_incremental() %}
-, touched_orders as (
-    select client_code, order_id from orders     where _loaded_at > (select max(_loaded_at) from {{ this }})
-    union
-    select client_code, order_id from attributes where _loaded_at > (select max(_loaded_at) from {{ this }})
-    union
-    select client_code, order_id from events     where _loaded_at > (select max(_loaded_at) from {{ this }})
+source_loads as (
+    select * from {{ ref('int_order_loads') }}
 )
-{% endif %}
 
 select
     o.client_code,
@@ -53,15 +47,12 @@ select
     o.updated_at,
     o.deleted_at is not null                           as is_deleted,
     o.deleted_at,
-    -- latest load that touched this order; used as the watermark for the next run
-    greatest(o._loaded_at, a._loaded_at, e._loaded_at) as _loaded_at
+    l._loaded_at
 from orders as o
 left join attributes as a on a.client_code = o.client_code and a.order_id = o.order_id
 left join events as e     on e.client_code = o.client_code and e.order_id = o.order_id
+inner join source_loads as l on l.client_code = o.client_code and l.order_id = o.order_id
 
 {% if is_incremental() %}
-where exists (
-    select 1 from touched_orders as t
-    where t.client_code = o.client_code and t.order_id = o.order_id
-)
+where l._loaded_at > (select max(_loaded_at) from {{ this }})
 {% endif %}

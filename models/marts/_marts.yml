@@ -26,7 +26,7 @@ models:
       - name: _batch_id
         description: Batch the event first arrived in.
       - name: _loaded_at
-        description: Latest load that touched this order. Watermark for incremental runs; not a business column.
+        description: Latest load of any source row for this order (valid or held back). Watermark for incremental runs; not a business column.
 
   - name: fct_orders
     description: >
@@ -57,4 +57,4 @@ models:
       - name: is_deleted
       - name: deleted_at
       - name: _loaded_at
-        description: Latest load that touched this order. Watermark for incremental runs; not a business column.
+        description: Latest load of any source row for this order (valid or held back). Watermark for incremental runs; not a business column.
