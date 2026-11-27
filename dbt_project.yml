@@ -10,6 +10,9 @@ seed-paths: ["seeds"]
 target-path: "target"
 clean-targets: ["target", "dbt_packages"]
 
+vars:
+  accepted_statuses: ['created', 'reserved', 'paid', 'delivered', 'cancelled']
+
 models:
   rockar_orders:
     staging:

@@ -14,6 +14,7 @@ Every row is there for one case. `expected/` holds the marts and `data_audit` af
 | BRANDA 10014 | status `CANCELED` / `Canceled` | `cancelled` (audit) |
 | BRANDA 10014 | `part_exchange = Y`, unknown attribute `colour` | both held back; `has_part_exchange` stays true (audit) |
 | BRANDA 10013 | two finance_types in one batch (cash, pcp); status `shipped` | finance_type stays hp, `has_attribute_conflict` true; status row held back, stays paid (audit) |
+| BRANDA 10013 | late `paid` event 90087 (20:00) between reserved (02:00) and the known paid (22:00): L2 and L3 | reserved closes at 20:00; `first_paid_at` moves to 20:00; audit "late event" |
 | BRANDA 10018 | event 90084 sent as reserved and as cancelled | both held back; history shows only `created` (audit) |
 | BRANDC 30001 | unknown client | held back (audit) |
 | BRANDA 10011, 10003 | bad `total_price`, bad `updated_at`; bad `event_time` on 90086 | held back; orders keep their batch 2 / batch 1 state (audit) |

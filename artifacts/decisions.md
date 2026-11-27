@@ -135,7 +135,7 @@ Sent, and answered on 2026-11-26 (reply in [email-to-rockartech.md](email-to-roc
   - `orders.status` = the latest event status in the history.
   - `orders.created_at` = the time of the `created` event.
   - Every paid or delivered order has a `first_paid_at`.
-- **R3. Money totals (error):** `sum(total_price)` and order count per client and currency match between raw (latest version of each order) and `fct_orders`.
+- **R3. Money totals (error):** `sum(total_price)` and order count per client and currency match between `int_orders` and `fct_orders`, and the event counts between `int_order_events` and the history. The intermediate views are recomputed from all of raw on every run, so this checks the incremental marts on every production run. (Revised in step 8: comparing with raw itself would have re-implemented `int_orders` inside a test.)
 - **Not possible yet (README, production):** reconciling against the source system itself. Ask RockarTech for a manifest in each batch (row counts per file, extract window) so R1 can start from the source's own numbers.
 
 ## D20. Staging models are views
@@ -195,3 +195,14 @@ Sent, and answered on 2026-11-26 (reply in [email-to-rockartech.md](email-to-roc
 - **Why not batch folder names:** as text `batch_10` sorts before `batch_2`, and the reviewers' batch name is unknown. Relying on names would mean rejecting a batch whose folder isn't named `batch_<n>`. In production the extract should come with a manifest giving its extract time, and the order would come from that (README production note).
 - **Why not just a README note:** the brief requires that reloading a batch changes nothing, and RockarTech confirmed attributes do change, so without this fix a reload could bring back an old value.
 - **Tested:** `scripts/regression_test.sh` loads batch 1, batch 2 and the edge-case batch (`tests/fixtures/batch_3_edge_cases/`), then reloads each. Every step: incremental = full refresh; every reload: nothing changes; final state = `tests/fixtures/expected/`.
+
+## D27. Tests (step 8)
+- **dbt tests, run by every `dbt build`:**
+  - keys: `unique_combination` (a 5-line generic test in `tests/generic/`, so no dbt_utils package to install) on `(client_code, order_id)` and `(client_code, event_id)`, plus `not_null` on keys and required columns;
+  - statuses: `accepted_values` on both marts, from the same `accepted_statuses` var that staging uses (one list, D14);
+  - `finance_type` in cash/hp/pcp: **warn**, as the full list isn't known;
+  - history: one current row per order, no overlapping periods;
+  - reconciliation R1 (raw rows = load log; every valid order/event reaches its mart; everything else is in `data_audit` as held back), R2 (**warn**: orders agree with the history), R3 (marts = intermediate).
+- **Checked that they can fail:** in a copy of the test warehouse I broke a price, duplicated an order, deleted an order, set two current rows, opened a period, used an unknown status and deleted a raw row. Every break was caught. The first R1 version missed the deleted order (it accepted any "held back" audit line for that order), so it was rewritten.
+- **Loader tests:** `tests/test_load_batch.py` (standard-library `unittest`, no extra package): reload gives the same rows; missing file, missing column and wrong field count reject the batch and write nothing; an extra column is ignored; a quoted comma and line break are kept.
+- **Regression:** `scripts/regression_test.sh` (D26) runs all the dbt tests after each of its six loads.

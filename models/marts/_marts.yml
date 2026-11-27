@@ -9,18 +9,31 @@ models:
       Status of every order at a point in time:
       `select * from marts.fct_order_status_history
        where valid_from <= '2026-11-02 15:00+00' and (valid_to > '2026-11-02 15:00+00' or valid_to is null)`
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [client_code, event_id]
     columns:
       - name: client_code
+        data_tests: [not_null]
       - name: order_id
+        data_tests: [not_null]
       - name: event_id
         description: Source event that started this status.
+        data_tests: [not_null]
       - name: status
         description: Normalised status (created, reserved, paid, delivered, cancelled).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: "{{ var('accepted_statuses') }}"
       - name: valid_from
         description: UTC time the order entered this status (event_time).
+        data_tests: [not_null]
       - name: valid_to
         description: UTC time of the order's next status; null if this is the current status.
       - name: is_current
+        data_tests: [not_null]
       - name: inserted_at
         description: UTC time the event was written in the source. Later than valid_from for late events.
       - name: _batch_id
@@ -33,29 +46,51 @@ models:
       One row per order with its current state (latest valid order row), finance type and first paid time.
       Contains no personal data; join to customers on (client_code, customer_id) if needed.
       Soft-deleted orders are kept and flagged (is_deleted). Filter them out for most reporting.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [client_code, order_id]
     columns:
       - name: client_code
+        data_tests: [not_null]
       - name: order_id
+        data_tests: [not_null]
       - name: customer_id
+        data_tests: [not_null]
       - name: order_ref
       - name: status
         description: Current normalised status, from the latest order row.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: "{{ var('accepted_statuses') }}"
       - name: total_price
+        data_tests: [not_null]
       - name: currency
         description: GBP for BRANDA, EUR for BRANDB. Don't sum across currencies.
+        data_tests: [not_null]
       - name: finance_type
         description: cash, hp or pcp, from the latest batch that sent it. Null if it was never sent, or if the only values sent conflict (see has_attribute_conflict).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['cash', 'hp', 'pcp']
+              config:
+                severity: warn   # the full list of finance types isn't known
       - name: has_attribute_conflict
         description: >
           True when the latest batch that sent an attribute sent two different values for it. Those rows are held back
           and the attribute keeps its value from an earlier batch, or null (D8, D26).
+        data_tests: [not_null]
       - name: has_part_exchange
       - name: is_deposit_paid
       - name: first_paid_at
         description: UTC time of the order's earliest 'paid' event (business time, not load time).
       - name: created_at
+        data_tests: [not_null]
       - name: updated_at
         description: UTC time the order row was last written in the source.
+        data_tests: [not_null]
       - name: is_deleted
       - name: deleted_at
       - name: _loaded_at
