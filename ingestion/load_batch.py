@@ -1,6 +1,7 @@
 """Load one batch folder into the raw schema of the DuckDB warehouse.
 
-Usage: .venv/bin/python -m ingestion.load_batch data/batch_1 [--db warehouse/rockar.duckdb]
+Usage: .venv/bin/python -m ingestion.load_batch data/batch_1 [--db path]
+(the database defaults to $DUCKDB_PATH, the same setting dbt uses, else warehouse/rockar.duckdb)
 
 - Checks every file first. A missing file, missing column or broken row rejects
   the whole batch, and nothing is written (D17).
@@ -10,6 +11,7 @@ Usage: .venv/bin/python -m ingestion.load_batch data/batch_1 [--db warehouse/roc
 import argparse
 import csv
 import hashlib
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -90,6 +92,6 @@ def load_batch(batch_dir, db_path):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("batch_dir", type=Path, help="folder with the four batch CSV files")
-    parser.add_argument("--db", default="warehouse/rockar.duckdb")
+    parser.add_argument("--db", default=os.environ.get("DUCKDB_PATH", "warehouse/rockar.duckdb"))
     args = parser.parse_args()
     load_batch(args.batch_dir, args.db)

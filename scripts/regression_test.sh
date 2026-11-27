@@ -36,13 +36,13 @@ for batch in data/batch_1 data/batch_2 tests/fixtures/batch_3_edge_cases \
              data/batch_1 data/batch_2 tests/fixtures/batch_3_edge_cases; do
     step=$((step + 1))
     echo "Step $step: load $(basename $batch)"
-    .venv/bin/python -m ingestion.load_batch $batch --db $DUCKDB_PATH > /dev/null || { echo "  FAIL load"; failed=1; continue; }
-    .venv/bin/dbt build --quiet > $W/build_$step.log 2>&1 || echo "  WARN dbt build reported errors, see $W/build_$step.log"
+    .venv/bin/python -m ingestion.load_batch $batch > /dev/null || { echo "  FAIL load"; failed=1; continue; }
+    .venv/bin/dbt build --profiles-dir . --quiet > $W/build_$step.log 2>&1 || echo "  WARN dbt build reported errors, see $W/build_$step.log"
     export_tables $DUCKDB_PATH $W/incr_$step
 
     # Same database, rebuilt from scratch
     cp $DUCKDB_PATH $W/full.duckdb
-    DUCKDB_PATH=$W/full.duckdb .venv/bin/dbt run --full-refresh --quiet > /dev/null 2>&1
+    DUCKDB_PATH=$W/full.duckdb .venv/bin/dbt run --full-refresh --profiles-dir . --quiet > /dev/null 2>&1
     export_tables $W/full.duckdb $W/full_$step
 
     for t in fct_orders fct_order_status_history; do

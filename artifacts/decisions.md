@@ -116,7 +116,7 @@ Sent, and answered on 2026-11-26 (reply in [email-to-rockartech.md](email-to-roc
 - **Known gap: hard deletes.** An order deleted outright in the source never appears in a batch and would stay in `fct_orders`. The source uses soft deletes (`deleted_at`), so this is noted, not asked.
 
 ## D18. Raw ingestion design (step 3)
-- **Command:** `python -m ingestion.load_batch <batch_folder> [--db path]`. It will be wrapped by the single load command in step 9.
+- **Command:** `python -m ingestion.load_batch <batch_folder> [--db path]`. Wrapped by `make load` (D28).
 - **`batch_id` = the folder name** (e.g. `batch_1`). Loading the same folder again counts as a reload of that batch. Risk: a *different* folder with the same name would replace that batch. `raw._load_log` keeps a fingerprint (sha256) of every file loaded, so it can be spotted.
 - **Raw tables** `raw.orders`, `raw.order_status_history`, `raw.order_attributes`, `raw.customers`: contract columns only, **all as text and exactly as in the file** (empty stays `''`). Plus `_source_row_number` (line in the file, needed for D8), `_batch_id`, `_source_file`, `_loaded_at`.
 - **Idempotent:** one transaction per batch deletes the batch's raw rows and inserts them again. A failure before the commit writes nothing.
@@ -206,3 +206,10 @@ Sent, and answered on 2026-11-26 (reply in [email-to-rockartech.md](email-to-roc
 - **Checked that they can fail:** in a copy of the test warehouse I broke a price, duplicated an order, deleted an order, set two current rows, opened a period, used an unknown status and deleted a raw row. Every break was caught. The first R1 version missed the deleted order (it accepted any "held back" audit line for that order), so it was rewritten.
 - **Loader tests:** `tests/test_load_batch.py` (standard-library `unittest`, no extra package): reload gives the same rows; missing file, missing column and wrong field count reject the batch and write nothing; an extra column is ignored; a quoted comma and line break are kept.
 - **Regression:** `scripts/regression_test.sh` (D26) runs all the dbt tests after each of its six loads.
+
+## D28. One load command: `make load BATCH=<folder>` (step 9)
+- **What:** a Makefile with three targets: `setup` (venv + pinned packages), `load` (loader, then `dbt build`), `test` (loader tests + regression).
+- **`load` stops at the first failure:** a rejected batch exits before dbt runs; a failing error-level test makes `dbt build`, and so `make`, exit non-zero. Warn-level tests are reported but don't fail the load.
+- **One database setting:** the loader now defaults to `$DUCKDB_PATH`, the same variable `profiles.yml` reads, so one setting points both at the same database.
+- **`--profiles-dir .`** so a `DBT_PROFILES_DIR` set elsewhere on the machine can't point dbt at another project (this happened during development).
+- **Why make:** it is on every macOS/Linux machine and each target is two or three plain commands. On Windows, run the same commands by hand (listed in the README).

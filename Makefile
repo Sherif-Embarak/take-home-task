@@ -1,0 +1,23 @@
+# One command per job. Run from the repo root.
+# The database is warehouse/rockar.duckdb, or $$DUCKDB_PATH if set (used by both the loader and dbt).
+
+PYTHON = .venv/bin/python
+DBT    = .venv/bin/dbt
+
+# Create the virtual environment and install the pinned packages
+setup:
+	python3 -m venv .venv
+	$(PYTHON) -m pip install -r requirements.txt
+
+# Load one batch folder, then rebuild and test all models:  make load BATCH=data/batch_3
+load:
+	@test -n "$(BATCH)" || (echo "Usage: make load BATCH=<batch folder>"; exit 1)
+	$(PYTHON) -m ingestion.load_batch $(BATCH)
+	$(DBT) build --profiles-dir .
+
+# Loader tests, then the full regression (uses its own database in target/regression/)
+test:
+	$(PYTHON) -m unittest -b tests/test_load_batch.py
+	scripts/regression_test.sh
+
+.PHONY: setup load test
