@@ -12,7 +12,7 @@ Work step by step. Record each decision in [decisions.md](decisions.md) before m
 - [x] 7. Incrementality: batch 1 -> batch 2 correct; reload batch = no change (`scripts/regression_test.sh`, edge-case batch in `tests/fixtures/`, D26)
 - [x] 8. Tests (dbt + load-level checks), including L2/L3 cases in the fixture batch (late event between known events; earlier `paid` arriving late), automated versions of the step-3 ingestion checks (D18), and reconciliation checks R1–R3 (D19)
 - [x] 9. Single load command (`make load BATCH=...`)
-- [ ] 10. CSV exports of fct_orders and status history after batches 1+2
+- [x] 10. CSV exports of fct_orders and status history after batches 1+2
 - [ ] 11. README, **short (1–2 pages)**, with `artifacts/` linked as an appendix:
   1. What this is (one paragraph) + model diagram (raw → staging → intermediate → marts)
   2. Setup and the single load command

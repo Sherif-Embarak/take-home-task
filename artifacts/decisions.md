@@ -204,7 +204,7 @@ Sent, and answered on 2026-11-26 (reply in [email-to-rockartech.md](email-to-roc
   - history: one current row per order, no overlapping periods;
   - reconciliation R1 (raw rows = load log; every valid order/event reaches its mart; everything else is in `data_audit` as held back), R2 (**warn**: orders agree with the history), R3 (marts = intermediate).
 - **Checked that they can fail:** in a copy of the test warehouse I broke a price, duplicated an order, deleted an order, set two current rows, opened a period, used an unknown status and deleted a raw row. Every break was caught. The first R1 version missed the deleted order (it accepted any "held back" audit line for that order), so it was rewritten.
-- **Loader tests:** `tests/test_load_batch.py` (standard-library `unittest`, no extra package): reload gives the same rows; missing file, missing column and wrong field count reject the batch and write nothing; an extra column is ignored; a quoted comma and line break are kept.
+- **Loader tests:** `tests/test_load_batch.py`, run with pytest (switched from `unittest` at my request: shorter tests, quieter output, the industry default; one more pinned package): reload gives the same rows; missing file, missing column and wrong field count reject the batch and write nothing; an extra column is ignored; a quoted comma and line break are kept.
 - **Regression:** `scripts/regression_test.sh` (D26) runs all the dbt tests after each of its six loads.
 
 ## D28. One load command: `make load BATCH=<folder>` (step 9)
@@ -213,3 +213,9 @@ Sent, and answered on 2026-11-26 (reply in [email-to-rockartech.md](email-to-roc
 - **One database setting:** the loader now defaults to `$DUCKDB_PATH`, the same variable `profiles.yml` reads, so one setting points both at the same database.
 - **`--profiles-dir .`** so a `DBT_PROFILES_DIR` set elsewhere on the machine can't point dbt at another project (this happened during development).
 - **Why make:** it is on every macOS/Linux machine and each target is two or three plain commands. On Windows, run the same commands by hand (listed in the README).
+
+## D29. CSV exports (step 10)
+- **Command:** `make export` writes `exports/fct_orders.csv` (32 rows) and `exports/fct_order_status_history.csv` (79 rows).
+- **Built in a fresh database** (`target/export.duckdb`) from batch 1 then batch 2, with `make load`, so the files always show exactly "after batches 1+2", whatever is in the working warehouse.
+- **Columns:** every mart column except `_loaded_at` (a load time that changes on every run). Timestamps in UTC. Sorted by client and order (history also by `valid_from`), so the files are stable and easy to diff.
+- **Checked:** 10007 finance_type empty + conflict flag, 10015 first paid 14:59 (late event 90070), 10016 soft deleted, current-status counts 3/5/2/13/9.

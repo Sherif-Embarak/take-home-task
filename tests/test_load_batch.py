@@ -1,78 +1,68 @@
-"""Tests for the batch loader (D17, D18).
+"""Tests for the batch loader (D17, D18). Run from the repo root: .venv/bin/python -m pytest tests
 
-Run from the repo root: .venv/bin/python -m unittest -b tests/test_load_batch.py
-(-b hides the loader's printed output for tests that pass)
-Each test copies data/batch_1 into a temporary folder, breaks one thing and loads it into a temporary database.
+Each test copies data/batch_1 into a temporary folder, changes one thing and loads it into a temporary database.
 """
 import shutil
-import tempfile
-import unittest
-from pathlib import Path
 
 import duckdb
+import pytest
 
 from ingestion.load_batch import load_batch
 
 
-class LoadBatchTest(unittest.TestCase):
-
-    def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp())
-        self.batch = self.tmp / "batch_1"
-        shutil.copytree("data/batch_1", self.batch)
-        self.db = str(self.tmp / "test.duckdb")
-
-    def tearDown(self):
-        shutil.rmtree(self.tmp)
-
-    def count(self, table):
-        con = duckdb.connect(self.db, read_only=True)
-        rows = con.sql(f"select count(*) from raw.{table}").fetchall()[0][0]
-        con.close()
-        return rows
-
-    def write(self, file, text):
-        (self.batch / file).write_text(text)
-
-    def assert_rejected(self):
-        with self.assertRaises(SystemExit):
-            load_batch(self.batch, self.db)
-        self.assertFalse(Path(self.db).exists(), "nothing may be written for a rejected batch")
-
-    def test_load_and_reload_give_same_rows(self):
-        load_batch(self.batch, self.db)
-        first = self.count("orders")
-        load_batch(self.batch, self.db)
-        self.assertEqual(self.count("orders"), first)
-
-    def test_missing_file_rejects_batch(self):
-        (self.batch / "customers.csv").unlink()
-        self.assert_rejected()
-
-    def test_missing_column_rejects_batch(self):
-        self.write("orders.csv", "order_id,client_code\n10001,BRANDA\n")
-        self.assert_rejected()
-
-    def test_wrong_number_of_fields_rejects_batch(self):
-        self.write("order_attributes.csv",
-                   "client_code,order_id,attribute_code,value\nBRANDA,10001,finance_type\n")
-        self.assert_rejected()
-
-    def test_extra_column_is_ignored(self):
-        self.write("order_attributes.csv",
-                   "client_code,order_id,attribute_code,value,extra\nBRANDA,10001,finance_type,cash,x\n")
-        load_batch(self.batch, self.db)
-        self.assertEqual(self.count("order_attributes"), 1)
-
-    def test_quoted_comma_and_line_break_are_kept(self):
-        self.write("order_attributes.csv",
-                   'client_code,order_id,attribute_code,value\nBRANDA,10001,finance_type,"a, b\nc"\n')
-        load_batch(self.batch, self.db)
-        con = duckdb.connect(self.db, read_only=True)
-        value = con.sql("select value from raw.order_attributes").fetchall()[0][0]
-        con.close()
-        self.assertEqual(value, "a, b\nc")
+@pytest.fixture
+def batch(tmp_path):
+    shutil.copytree("data/batch_1", tmp_path / "batch_1")
+    return tmp_path / "batch_1"
 
 
-if __name__ == "__main__":
-    unittest.main()
+@pytest.fixture
+def db(tmp_path):
+    return str(tmp_path / "test.duckdb")
+
+
+def query(db, sql):
+    con = duckdb.connect(db, read_only=True)
+    rows = con.sql(sql).fetchall()
+    con.close()
+    return rows
+
+
+def assert_rejected(batch, db):
+    with pytest.raises(SystemExit):
+        load_batch(batch, db)
+    assert not (batch.parent / "test.duckdb").exists(), "nothing may be written for a rejected batch"
+
+
+def test_reload_gives_same_rows(batch, db):
+    load_batch(batch, db)
+    first = query(db, "select count(*) from raw.orders")
+    load_batch(batch, db)
+    assert query(db, "select count(*) from raw.orders") == first
+
+
+def test_missing_file_rejects_batch(batch, db):
+    (batch / "customers.csv").unlink()
+    assert_rejected(batch, db)
+
+
+def test_missing_column_rejects_batch(batch, db):
+    (batch / "orders.csv").write_text("order_id,client_code\n10001,BRANDA\n")
+    assert_rejected(batch, db)
+
+
+def test_wrong_number_of_fields_rejects_batch(batch, db):
+    (batch / "order_attributes.csv").write_text("client_code,order_id,attribute_code,value\nBRANDA,10001,finance_type\n")
+    assert_rejected(batch, db)
+
+
+def test_extra_column_is_ignored(batch, db):
+    (batch / "order_attributes.csv").write_text("client_code,order_id,attribute_code,value,extra\nBRANDA,10001,finance_type,cash,x\n")
+    load_batch(batch, db)
+    assert query(db, "select value from raw.order_attributes") == [("cash",)]
+
+
+def test_quoted_comma_and_line_break_are_kept(batch, db):
+    (batch / "order_attributes.csv").write_text('client_code,order_id,attribute_code,value\nBRANDA,10001,finance_type,"a, b\nc"\n')
+    load_batch(batch, db)
+    assert query(db, "select value from raw.order_attributes") == [("a, b\nc",)]
