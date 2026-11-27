@@ -6,6 +6,7 @@ DBT    = .venv/bin/dbt
 
 # Create the virtual environment and install the pinned packages
 setup:
+	python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else "Python 3.11 or newer is needed (python3 is " + sys.version.split()[0] + ")")'
 	python3 -m venv .venv
 	$(PYTHON) -m pip install -r requirements.txt
 
