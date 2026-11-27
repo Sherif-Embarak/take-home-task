@@ -33,12 +33,12 @@ Format: context, options, decision, why. Newest at the bottom.
 - Schemas: `raw` (written by Python), then `staging`, `intermediate` and `marts` (written by dbt). A `generate_schema_name` macro keeps those names clean, without dbt's default `main_` prefix.
 - Inspecting the data: DBeaver. Its connection holds the DuckDB file lock, so disconnect it (or set it read-only) before running a load.
 
-## D8. Conflicting finance_type (F7): last row wins + conflict flag + audit entry
+## D8. Conflicting attribute values (F7): hold back, keep the earlier value, flag (revised after RockarTech's reply, see D26)
 - **Context:** BRANDA 10007 has two finance_type rows (`cash`, `hp`) in one batch, and no timestamp.
-- **Options:** null + flag; last row wins; fail the load; last row wins + flag + audit (chosen).
-- **Decision:** Take the value from the last row in the source file. Set `has_finance_type_conflict = true` and write the case to `data_audit`. Document it in the README and ask RockarTech.
-- **Why:** Consumers always get a value, the guess is clearly marked, and the conflict can be traced.
-- **Caveat:** Row order in a CSV extract has no meaning in the source DB. So ingestion must record each row's position in the file, so the choice can be reproduced. Even then, "last" is a convention, not the truth.
+- **RockarTech's answer:** an order should have only one finance type, so this is a data quality issue. **Row order in the extract is not guaranteed**, so "later in the file" doesn't mean "more recent". How to show the value is our choice.
+- **Decision:** the same rule as conflicting orders and events (D11), for **every** attribute, not only finance_type. If one batch sends different values for the same order and attribute, all those rows are held back and the attribute keeps its value from an earlier batch, or null if there is none. `has_attribute_conflict = true` (replaces `has_finance_type_conflict`), and a line goes to `data_audit`.
+- **Result:** 10007 now has `finance_type = null` with the flag set (previously `hp`, the last row in the file).
+- **~~Last row in the file wins~~** was rejected after the reply: row order means nothing, so the pick was arbitrary.
 
 ## D9. Soft deletes (F4): keep the order and flag it
 - **Decision:** Soft-deleted orders stay in fct_orders with `is_deleted` and `deleted_at`. Consumers filter them out themselves.
@@ -65,13 +65,13 @@ Format: context, options, decision, why. Newest at the bottom.
 - **Not in it:** severity levels, timestamps of detection, Python. Severity lives in the dbt tests (warn vs error). `data_audit` is only the list of what was handled and how.
 - **Why:** it answers "what did the pipeline do with our batch?" with one query: `select * from audit.data_audit where batch_id = 'batch_3'`.
 
-## D13. Order attributes are set once, at order creation (assumption A1)
+## D13. Order attributes: rarely change, changes come in the next batch (assumption A1, confirmed by RockarTech)
 - **Found by:** me (the candidate), checking order_status_history against order_attributes. AI checked it again with queries.
-- **Evidence:** In both batches, the orders with attribute rows are exactly the orders whose `created` event is in that batch: 30/30 in batch 1, 2/2 in batch 2. None are missing and none are extra. Each order has 3 attributes (10007 has 4 because of its finance_type conflict, D8). The 8 orders that changed in batch 2 came with no attribute rows. That also explains why 10007's attributes appear only in batch 1, where it was created.
-- **Assumption:** Attributes are written when an order is created and are not resent afterwards. A missing attribute row in a later batch means "unchanged", never "deleted".
-- **Handling:** Upsert per `(client_code, order_id, attribute_code)`. This is correct under the assumption, and still safe if attributes do start arriving later (e.g. a finance type changed after creation).
-- **Monitoring:** `data_audit` lists any order with no finance_type. That would mean the assumption needs revisiting (kept to one check, see D12).
-- **Limits:** Two batches is a small sample. The rule is inferred, not confirmed. Deleted attributes can't be detected. To be confirmed with RockarTech.
+- **Evidence:** in both batches, the orders with attribute rows are exactly the orders whose `created` event is in that batch (30/30 in batch 1, 2/2 in batch 2). The 8 orders that changed in batch 2 came with no attribute rows.
+- **RockarTech's answer:** attributes can change after creation, but rarely. Changed rows come in the next batch. An order with no attribute rows in a batch means nothing changed.
+- **Handling:** upsert per `(client_code, order_id, attribute_code)`: each attribute takes its value from the latest batch that sent it. "Latest batch" = the batch first loaded most recently, so a reload can't bring an old value back (D26).
+- **Checks:** staging holds back unknown attribute codes and yes/no attributes with any other value. `data_audit` lists any order that never received one of its three attributes.
+- **Known gap:** RockarTech didn't say whether an attribute can be removed. A removed attribute can't be detected, because no rows means "no change".
 
 ## D14. Status normalisation, business time, personal data (F3, F6, F10): approved defaults
 - **F3:** Statuses are lowercased, and `canceled` / `cancelled` / `CANCELED` become `cancelled`. Accepted values: created, reserved, paid, delivered, cancelled. Anything else fails a test (error). Every change made by normalisation is logged to `data_audit`.
@@ -103,13 +103,14 @@ Format: context, options, decision, why. Newest at the bottom.
 
 ## Open questions for RockarTech, and assumptions (reviewed with me)
 **Email (the answer would change the output):**
-1. Order 10007 has two finance_type rows (`cash`, `hp`). Which is correct, and can an order have more than one (D8)?
-2. BRANDB timestamps always carry `+01:00`, even in summer (Amsterdam would be +02:00). Are they true UTC+1 times (our assumption), or Amsterdam clock times with a wrong offset? Only customer timestamps are affected in the sample.
-3. *(Optional, yes/no)* Are order attributes written only when an order is created (A1 / D13)?
+Sent, and answered on 2026-11-26 (reply in [email-to-rockartech.md](email-to-rockartech.md)):
+1. Order 10007's two finance types → a data quality issue; row order isn't guaranteed. Handling revised (D8).
+2. BRANDB `+01:00` → trust the offsets as written. No change (A3).
+3. Attributes after creation → they can change, rarely, in the next batch; no rows means no change. Handling holds; bug found and fixed (D13, D26).
 
 **Assumptions for the README (not asked, because a reasonable default exists or there is no evidence either way):**
 - **A2. Statuses:** created, reserved, paid, delivered, cancelled is the complete list. Anything else is held back as a safety net (D14, D17).
-- **A3. Timestamps are trusted as written.** BRANDA has no offset and is read as Europe/London. BRANDB sends an explicit offset, used as is (Europe/Amsterdam is the fallback, never used in the sample). BRANDB's always-`+01:00` offset is asked about in the email (question 2).
+- **A3. Timestamps are trusted as written.** BRANDA has no offset and is read as Europe/London. BRANDB sends an explicit offset, used as is (Europe/Amsterdam is the fallback, never used in the sample). RockarTech confirmed BRANDB's `+01:00` offsets are correct UTC+1 times.
 - **A4. `first_paid_at`** = the earliest `paid` event. In the sample every order has at most one `paid` event and none goes paid → cancelled, so repeated payments are untested.
 - **A5. The extract selects by write time,** with a separate cut-off per client (inferred, D16). The design doesn't depend on it: an overlap gives duplicates that are dropped, a late row is merged in by key, and a reload replaces that batch.
 - **Known gap: hard deletes.** An order deleted outright in the source never appears in a batch and would stay in `fct_orders`. The source uses soft deletes (`deleted_at`), so this is noted, not asked.
@@ -164,7 +165,7 @@ Format: context, options, decision, why. Newest at the bottom.
 ## D23. fct_orders (step 6)
 - **Current state from the order row (option A, chosen).** It's the source's own statement of current status, and it carries the soft delete. Status times come from events. A mismatch between the order row and the history becomes reconciliation check R2.
 - **`int_orders` (view):** the latest valid version per order, by `updated_at` (then `_loaded_at`, then row number). It's never "last loaded", so reloading an old batch can't overwrite newer data (L6). If the same `(order, updated_at)` arrives with different content, **all** those copies are held back and the order falls back to its latest version that is not in conflict (D11). Neither conflicting copy can be trusted, and this gives the same answer whatever order the batches load in.
-- **`int_order_attributes` (view):** pivots the attributes into columns. Each attribute keeps its latest value (later batch, then later row in the file), which is the upsert per attribute from D13. `has_finance_type_conflict` is set when the winning batch had more than one finance_type value (D8). `part_exchange` and `deposit_paid` are included as booleans, since it costs nothing extra.
+- **`int_order_attributes` (view):** pivots the attributes into columns. Each attribute keeps its value from the latest batch that sent it, which is the upsert per attribute from D13. Conflicts are held back and flagged with `has_attribute_conflict` (D8, revised; batch order D26). `part_exchange` and `deposit_paid` are included as booleans, since it costs nothing extra.
 - **`first_paid_at`** = the earliest `paid` event_time, taken from `int_order_events` directly, not from the history mart, so the two incremental models don't depend on each other.
 - **Incremental:** `delete+insert` on `(client_code, order_id)`. An order is rebuilt when any of its source rows (order, attribute or event, **valid or held back**) were loaded since the last run. This is taken from staging, not from the intermediate models. See the bug fix in D24.
 - **Tested by hand:** batch 1 → 2 incrementally = full refresh, and reloading batch 1 or batch 2 = no change (both marts). 32 orders, all with a finance_type. 15 paid/delivered orders, all with `first_paid_at`. 10007 = `hp` + conflict flag. 10015 first paid at 14:59:00 (late event). 10016 `is_deleted`. Current-status counts equal the history's current rows (3/5/2/13/9). A conflicting version of 10002 was held back (price unchanged), and a newer version of 10003 was applied.
@@ -185,3 +186,12 @@ Format: context, options, decision, why. Newest at the bottom.
   2. it depends on run order: two batches loaded before one snapshot run lose the version in between;
   3. its timestamp strategy ignores an older version that arrives late.
   A snapshot suits sources that overwrite rows in place. Ours keeps every version in raw.
+
+## D26. Batch order = first load time, not last load time (bug fix after RockarTech's reply)
+- **Found while checking the reply:** attributes do change (D13), so I tested a change followed by a reload. Batch 3 changed 10001's finance_type from `pcp` to `cash`; reloading batch 1 then brought `pcp` back. A reload must change nothing.
+- **Cause:** the latest attribute value was picked by `_loaded_at`. A reloaded batch gets a new `_loaded_at`, so an old batch looked newest. The sample has no attribute changes, so the regression didn't catch it.
+- **Fix:** a staging view, `stg_batches`, gives each batch's **first** load time from `raw._load_log`. Attributes are ordered by it. `int_orders` and `int_order_events` use it too, to choose which of several identical copies to keep, so `_batch_id` in the history can't flip after a reload. `_loaded_at` is still the incremental watermark: a reload must trigger a rebuild.
+- **Assumption:** new batches are loaded for the first time in the order they were extracted. A batch has no extract time of its own; working one out from row timestamps fails for a batch with only attribute rows.
+- **Why not batch folder names:** as text `batch_10` sorts before `batch_2`, and the reviewers' batch name is unknown. Relying on names would mean rejecting a batch whose folder isn't named `batch_<n>`. In production the extract should come with a manifest giving its extract time, and the order would come from that (README production note).
+- **Why not just a README note:** the brief requires that reloading a batch changes nothing, and RockarTech confirmed attributes do change, so without this fix a reload could bring back an old value.
+- **Tested:** `scripts/regression_test.sh` loads batch 1, batch 2 and the edge-case batch (`tests/fixtures/batch_3_edge_cases/`), then reloads each. Every step: incremental = full refresh; every reload: nothing changes; final state = `tests/fixtures/expected/`.

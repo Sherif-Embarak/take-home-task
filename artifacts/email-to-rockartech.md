@@ -25,3 +25,13 @@ Happy to jump on a quick call if that's easier.
 
 Best regards,
 Sherif
+
+---
+
+## Reply from RockarTech (2026-11-26)
+
+> 1. Order BRANDA 10007 finance type. We can't tell from the extract which value is correct. In the source, an order should only have one finance type, so this is a data quality issue rather than a valid state. Flagging and logging is a very reasonable approach. One thing to bear in mind is that row order in the extract files isn't guaranteed, so "later in the file" doesn't mean "more recent". How you show the value in the meantime is your choice.
+> 2. BRANDB timestamps. Please trust the offsets as written and treat them as correct UTC+1 times. Your current approach is fine.
+> 3. Order attributes. Attributes can change after an order is created, but it's rare. When they do, the changed rows come through in the next batch. An order with no attribute rows in a batch means nothing changed, so your assumption holds.
+
+**What changed:** 1 → D8 (every attribute, hold back and keep the earlier value). 2 → no change. 3 → D13 reworded, and the reload bug D26 fixed.

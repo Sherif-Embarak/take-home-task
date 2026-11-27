@@ -14,7 +14,6 @@ with typed as (
         {{ to_utc('o.updated_at', 'tz.timezone') }}   as updated_at,
         {{ to_utc('o.deleted_at', 'tz.timezone') }}   as deleted_at,
         o.deleted_at                                  as deleted_at_raw,
-        tz.timezone                                   as client_timezone,
         tz.client_code is not null                    as is_known_client,
         o._batch_id,
         o._source_row_number,

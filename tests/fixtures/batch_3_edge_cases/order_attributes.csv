@@ -1,0 +1,8 @@
+client_code,order_id,attribute_code,value
+BRANDA,10018,finance_type,pcp
+BRANDA,10018,part_exchange,no
+BRANDA,10008,finance_type,hp
+BRANDA,10013,finance_type,cash
+BRANDA,10013,finance_type,pcp
+BRANDA,10014,part_exchange,Y
+BRANDA,10014,colour,red

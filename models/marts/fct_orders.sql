@@ -39,7 +39,7 @@ select
     o.total_price,
     o.currency,
     a.finance_type,
-    coalesce(a.has_finance_type_conflict, false)       as has_finance_type_conflict,
+    coalesce(a.has_attribute_conflict, false)          as has_attribute_conflict,
     a.has_part_exchange,
     a.is_deposit_paid,
     e.first_paid_at,

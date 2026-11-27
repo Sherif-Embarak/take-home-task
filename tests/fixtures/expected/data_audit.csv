@@ -1,0 +1,32 @@
+batch_id,source_table,client_code,record_key,issue,action
+batch_1,order_attributes,BRANDA,10007/finance_type,"finance_type has 2 values: cash, hp","held back, keeps its value from an earlier batch (null if none), has_attribute_conflict = true"
+batch_1,order_status_history,BRANDA,90019,exact duplicate row,extra copies dropped
+batch_1,order_status_history,BRANDA,90040,exact duplicate row,extra copies dropped
+batch_1,order_status_history,BRANDA,90056,status 'Cancelled' normalised,loaded as 'cancelled'
+batch_1,order_status_history,BRANDB,90061,status 'CANCELED' normalised,loaded as 'cancelled'
+batch_1,orders,BRANDA,10004,exact duplicate row,extra copies dropped
+batch_1,orders,BRANDA,10005,status 'Cancelled' normalised,loaded as 'cancelled'
+batch_1,orders,BRANDA,10012,exact duplicate row,extra copies dropped
+batch_1,orders,BRANDB,20004,exact duplicate row,extra copies dropped
+batch_1,orders,BRANDB,20004,status 'CANCELED' normalised,loaded as 'cancelled'
+batch_2,order_status_history,BRANDA,90070,late event: inserted 00:02:00 after event_time,placed by event_time
+batch_2,orders,BRANDA,10016,soft deleted in source,"kept, is_deleted = true"
+batch_3_edge_cases,customers,BRANDA,1001,bad marketing_opt_in,held back
+batch_3_edge_cases,order_attributes,BRANDA,10013/finance_type,"finance_type has 2 values: cash, pcp","held back, keeps its value from an earlier batch (null if none), has_attribute_conflict = true"
+batch_3_edge_cases,order_attributes,BRANDA,10014/colour,unknown attribute_code,held back
+batch_3_edge_cases,order_attributes,BRANDA,10014/part_exchange,bad yes/no value,held back
+batch_3_edge_cases,order_attributes,BRANDA,10018/deposit_paid,no deposit_paid,loaded with deposit_paid null
+batch_3_edge_cases,order_status_history,BRANDA,90081,exact duplicate row,extra copies dropped
+batch_3_edge_cases,order_status_history,BRANDA,90083,status 'Canceled' normalised,loaded as 'cancelled'
+batch_3_edge_cases,order_status_history,BRANDA,90084,conflicting versions of the same event,held back
+batch_3_edge_cases,order_status_history,BRANDA,90085,unknown status,held back
+batch_3_edge_cases,order_status_history,BRANDA,90086,bad timestamp,held back
+batch_3_edge_cases,order_status_history,BRANDB,90082,late event: inserted 2 days after event_time,placed by event_time
+batch_3_edge_cases,orders,BRANDA,10003,bad timestamp,held back
+batch_3_edge_cases,orders,BRANDA,10008,exact duplicate row,extra copies dropped
+batch_3_edge_cases,orders,BRANDA,10011,bad total_price,held back
+batch_3_edge_cases,orders,BRANDA,10013,unknown status,held back
+batch_3_edge_cases,orders,BRANDA,10014,status 'CANCELED' normalised,loaded as 'cancelled'
+batch_3_edge_cases,orders,BRANDA,10017,conflicting versions with the same updated_at,"held back, order uses its latest non-conflicting version"
+batch_3_edge_cases,orders,BRANDB,20007,soft deleted in source,"kept, is_deleted = true"
+batch_3_edge_cases,orders,BRANDC,30001,unknown client_code,held back

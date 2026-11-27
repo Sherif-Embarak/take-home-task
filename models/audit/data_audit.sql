@@ -59,22 +59,27 @@ from {{ ref('stg_order_status_history') }}
 group by _batch_id, client_code, event_id, order_id, status_raw, event_time, inserted_at
 having count(*) > 1
 
--- 5. More than one finance_type in a batch (D8)
+-- 5. Different values for the same attribute in one batch (D8)
 union
-select _batch_id, 'order_attributes', client_code, order_id,
-       'finance_type has ' || count(distinct value) || ' values: ' || string_agg(distinct value, ', '),
-       'last row in file used, has_finance_type_conflict = true'
+select _batch_id, 'order_attributes', client_code, order_id || '/' || attribute_code,
+       attribute_code || ' has ' || count(distinct value) || ' values: ' || string_agg(distinct value, ', ' order by value),
+       'held back, keeps its value from an earlier batch (null if none), has_attribute_conflict = true'
 from {{ ref('stg_order_attributes') }}
-where _issue is null and attribute_code = 'finance_type'
-group by _batch_id, client_code, order_id
+where _issue is null
+group by _batch_id, client_code, order_id, attribute_code
 having count(distinct value) > 1
 
--- 6. Order with no finance_type (D13 monitoring)
+-- 6. Order that never received one of its attributes (D13 monitoring)
 union
-select o._batch_id, 'order_attributes', o.client_code, o.order_id, 'no finance_type', 'loaded with finance_type null'
+select o._batch_id, 'order_attributes', o.client_code, o.order_id || '/' || x.attribute_code,
+       'no ' || x.attribute_code, 'loaded with ' || x.attribute_code || ' null'
 from {{ ref('int_orders') }} as o
-left join {{ ref('int_order_attributes') }} as a on a.client_code = o.client_code and a.order_id = o.order_id
-where a.finance_type is null
+cross join (values ('finance_type'), ('part_exchange'), ('deposit_paid')) as x(attribute_code)
+where not exists (
+    select 1 from {{ ref('stg_order_attributes') }} as a
+    where a._issue is null and a.client_code = o.client_code and a.order_id = o.order_id
+      and a.attribute_code = x.attribute_code
+)
 
 -- 7. Status spelling normalised (D14)
 union

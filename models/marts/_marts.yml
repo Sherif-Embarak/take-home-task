@@ -44,9 +44,11 @@ models:
       - name: currency
         description: GBP for BRANDA, EUR for BRANDB. Don't sum across currencies.
       - name: finance_type
-        description: cash, hp or pcp. If the source sent two values, the last row in the file wins (see has_finance_type_conflict).
-      - name: has_finance_type_conflict
-        description: True when the source sent more than one finance_type for the order in the same batch.
+        description: cash, hp or pcp, from the latest batch that sent it. Null if it was never sent, or if the only values sent conflict (see has_attribute_conflict).
+      - name: has_attribute_conflict
+        description: >
+          True when the latest batch that sent an attribute sent two different values for it. Those rows are held back
+          and the attribute keeps its value from an earlier batch, or null (D8, D26).
       - name: has_part_exchange
       - name: is_deposit_paid
       - name: first_paid_at

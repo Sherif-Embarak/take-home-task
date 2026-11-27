@@ -8,7 +8,6 @@ with typed as (
         c.postcode,
         case upper(trim(c.marketing_opt_in)) when 'Y' then true when 'N' then false end as marketing_opt_in,
         {{ to_utc('c.updated_at', 'tz.timezone') }}   as updated_at,
-        tz.timezone                                   as client_timezone,
         tz.client_code is not null                    as is_known_client,
         c._batch_id,
         c._source_row_number,

@@ -8,7 +8,6 @@ with typed as (
         e.status                                      as status_raw,
         {{ to_utc('e.event_time', 'tz.timezone') }}   as event_time,
         {{ to_utc('e.inserted_at', 'tz.timezone') }}  as inserted_at,
-        tz.timezone                                   as client_timezone,
         tz.client_code is not null                    as is_known_client,
         e._batch_id,
         e._source_row_number,
