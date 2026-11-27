@@ -136,7 +136,7 @@ I used Claude Code (Claude Opus, in VS Code) throughout: to summarise the brief,
 - I cut the email questions from five to three, set the rule that all code must be plain and concise (the loader was cut from 148 lines to under 100), broadened the attribute conflict rule after RockarTech's reply, and asked for the edge-case batch and pytest.
 - Two bugs were found by testing, not by reading: incremental ≠ full rebuild after a held-back conflict (D24), and a reload restoring an old attribute value (D26).
 
-_To fill (Sherif): what I checked by hand, e.g. in DBeaver and the raw CSVs._
+I checked results by hand in DBeaver against the raw CSVs: 10007's two finance types, 10015's late payment, 10016's soft delete, and the status counts.
 
 Step-by-step log: [artifacts/ai-usage.md](artifacts/ai-usage.md).
 
