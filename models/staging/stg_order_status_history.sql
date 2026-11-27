@@ -20,6 +20,7 @@ select
     * exclude (is_known_client),
     case
         when not is_known_client then 'unknown client_code'
+        when trim(event_id) = '' or trim(order_id) = '' then 'empty required value'
         when status not in {{ accepted_statuses() }} then 'unknown status'
         when event_time is null or inserted_at is null then 'bad timestamp'
     end as _issue

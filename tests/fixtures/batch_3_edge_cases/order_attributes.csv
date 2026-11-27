@@ -6,3 +6,6 @@ BRANDA,10013,finance_type,cash
 BRANDA,10013,finance_type,pcp
 BRANDA,10014,part_exchange,Y
 BRANDA,10014,colour,red
+BRANDB,20016,Finance_Type,PCP
+BRANDB,20016,part_exchange,YES
+BRANDB,20016,deposit_paid, No

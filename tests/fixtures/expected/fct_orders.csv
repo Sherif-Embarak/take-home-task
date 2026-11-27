@@ -2,7 +2,7 @@ client_code,order_id,customer_id,order_ref,status,total_price,currency,finance_t
 BRANDA,10001,1001,A-10001,delivered,51200.00,GBP,pcp,false,true,true,2026-10-29 11:00:00+00,2026-10-28 12:00:00+00,2026-10-31 23:00:00+00,false,
 BRANDA,10002,1002,A-10002,delivered,38750.00,GBP,hp,false,false,true,2026-10-29 22:00:00+00,2026-10-28 18:00:00+00,2026-11-03 13:00:00+00,false,
 BRANDA,10003,1003,A-10003,paid,51200.00,GBP,cash,false,false,true,2026-11-03 09:10:00+00,2026-10-29 00:00:00+00,2026-11-03 09:10:00+00,false,
-BRANDA,10004,1004,A-10004,created,51200.00,GBP,pcp,false,false,false,,2026-10-29 06:00:00+00,2026-10-29 06:00:00+00,false,
+BRANDA,10004,1004,A-10004,created,52200.00,GBP,pcp,false,false,false,,2026-10-29 06:00:00+00,2026-10-29 06:00:00+00,false,
 BRANDA,10005,1005,A-10005,cancelled,34990.00,GBP,pcp,false,false,true,,2026-10-29 14:00:00+00,2026-11-01 10:20:00+00,false,
 BRANDA,10006,1006,A-10006,paid,38750.00,GBP,cash,false,false,true,2026-10-31 02:00:00+00,2026-10-29 22:00:00+00,2026-10-31 02:00:00+00,false,
 BRANDA,10007,1007,A-10007,paid,45995.00,GBP,,true,false,true,2026-11-03 11:30:00+00,2026-10-30 06:00:00+00,2026-11-03 11:30:00+00,false,
@@ -32,3 +32,4 @@ BRANDB,20012,2002,B-20012,paid,45995.00,EUR,pcp,false,true,true,2026-11-02 03:00
 BRANDB,20013,2004,B-20013,reserved,45995.00,EUR,pcp,false,false,true,,2026-11-01 13:00:00+00,2026-11-01 15:00:00+00,false,
 BRANDB,20014,2006,B-20014,reserved,34990.00,EUR,pcp,false,true,true,,2026-11-01 22:00:00+00,2026-11-02 03:00:00+00,false,
 BRANDB,20015,2008,B-20015,created,28995.00,EUR,cash,false,false,false,,2026-11-03 10:15:00+00,2026-11-03 10:15:00+00,false,
+BRANDB,20016,2004,B-20016,created,39995.00,EUR,pcp,false,true,false,,2026-11-04 10:00:00+00,2026-11-04 10:00:00+00,false,

@@ -20,6 +20,7 @@ select
     * exclude (is_known_client),
     case
         when not is_known_client then 'unknown client_code'
+        when trim(customer_id) = '' then 'empty required value'
         when updated_at is null then 'bad timestamp'
         when marketing_opt_in is null then 'bad marketing_opt_in'
     end as _issue

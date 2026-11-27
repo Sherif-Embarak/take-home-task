@@ -19,29 +19,29 @@ union
 select _batch_id, 'customers', client_code, customer_id, _issue, 'held back'
 from {{ ref('stg_customers') }} where _issue is not null
 
--- 2. Same order and updated_at, different content (D11)
+-- 2. Same order and updated_at, different content, in one batch (D11)
 union
 select o._batch_id, 'orders', o.client_code, o.order_id,
        'conflicting versions with the same updated_at', 'held back, order uses its latest non-conflicting version'
 from {{ ref('stg_orders') }} as o
 where o._issue is null
-  and (o.client_code, o.order_id, o.updated_at) in (
-      select (client_code, order_id, updated_at) from {{ ref('stg_orders') }}
+  and (o._batch_id, o.client_code, o.order_id, o.updated_at) in (
+      select (_batch_id, client_code, order_id, updated_at) from {{ ref('stg_orders') }}
       where _issue is null
-      group by client_code, order_id, updated_at
+      group by _batch_id, client_code, order_id, updated_at
       having count(distinct (customer_id, order_ref, status, total_price, currency, created_at, deleted_at)) > 1
   )
 
--- 3. Same event_id, different content (D11)
+-- 3. Same event_id, different content, in one batch (D11)
 union
 select e._batch_id, 'order_status_history', e.client_code, e.event_id,
        'conflicting versions of the same event', 'held back'
 from {{ ref('stg_order_status_history') }} as e
 where e._issue is null
-  and (e.client_code, e.event_id) in (
-      select (client_code, event_id) from {{ ref('stg_order_status_history') }}
+  and (e._batch_id, e.client_code, e.event_id) in (
+      select (_batch_id, client_code, event_id) from {{ ref('stg_order_status_history') }}
       where _issue is null
-      group by client_code, event_id
+      group by _batch_id, client_code, event_id
       having count(distinct (order_id, status, event_time)) > 1
   )
 

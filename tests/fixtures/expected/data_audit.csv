@@ -16,6 +16,7 @@ batch_3_edge_cases,order_attributes,BRANDA,10013/finance_type,"finance_type has 
 batch_3_edge_cases,order_attributes,BRANDA,10014/colour,unknown attribute_code,held back
 batch_3_edge_cases,order_attributes,BRANDA,10014/part_exchange,bad yes/no value,held back
 batch_3_edge_cases,order_attributes,BRANDA,10018/deposit_paid,no deposit_paid,loaded with deposit_paid null
+batch_3_edge_cases,order_status_history,BRANDA,"",empty required value,held back
 batch_3_edge_cases,order_status_history,BRANDA,90081,exact duplicate row,extra copies dropped
 batch_3_edge_cases,order_status_history,BRANDA,90083,status 'Canceled' normalised,loaded as 'cancelled'
 batch_3_edge_cases,order_status_history,BRANDA,90084,conflicting versions of the same event,held back
@@ -23,9 +24,11 @@ batch_3_edge_cases,order_status_history,BRANDA,90085,unknown status,held back
 batch_3_edge_cases,order_status_history,BRANDA,90086,bad timestamp,held back
 batch_3_edge_cases,order_status_history,BRANDA,90087,late event: inserted 2 days 20:00:00 after event_time,placed by event_time
 batch_3_edge_cases,order_status_history,BRANDB,90082,late event: inserted 2 days after event_time,placed by event_time
+batch_3_edge_cases,order_status_history,BRANDB,90089,bad timestamp,held back
 batch_3_edge_cases,orders,BRANDA,10003,bad timestamp,held back
 batch_3_edge_cases,orders,BRANDA,10008,exact duplicate row,extra copies dropped
 batch_3_edge_cases,orders,BRANDA,10011,bad total_price,held back
+batch_3_edge_cases,orders,BRANDA,10012,bad total_price,held back
 batch_3_edge_cases,orders,BRANDA,10013,unknown status,held back
 batch_3_edge_cases,orders,BRANDA,10014,status 'CANCELED' normalised,loaded as 'cancelled'
 batch_3_edge_cases,orders,BRANDA,10017,conflicting versions with the same updated_at,"held back, order uses its latest non-conflicting version"

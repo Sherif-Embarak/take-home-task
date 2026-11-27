@@ -1,5 +1,6 @@
 -- Valid status events, one row per (client_code, event_id).
--- Exact copies are dropped (D11). An event_id seen with different content is held back (D11, D17).
+-- Exact copies are dropped (D11). If one batch sends an event_id with different content,
+-- those copies are held back (D11, D17). Across batches, the latest batch wins (D26).
 with valid as (
     select e.*, b.first_loaded_at as _batch_first_loaded_at
     from {{ ref('stg_order_status_history') }} as e
@@ -8,9 +9,9 @@ with valid as (
 ),
 
 conflicts as (
-    select client_code, event_id
+    select _batch_id, client_code, event_id
     from valid
-    group by client_code, event_id
+    group by _batch_id, client_code, event_id
     having count(distinct (order_id, status, event_time)) > 1
 )
 
@@ -18,9 +19,8 @@ select * exclude (_batch_first_loaded_at)
 from valid as v
 where not exists (
     select 1 from conflicts as c
-    where c.client_code = v.client_code and c.event_id = v.event_id
+    where c._batch_id = v._batch_id and c.client_code = v.client_code and c.event_id = v.event_id
 )
--- keep the copy from the earliest batch (D26)
 qualify row_number() over (
-    partition by client_code, event_id order by _batch_first_loaded_at, _source_row_number
+    partition by client_code, event_id order by _batch_first_loaded_at desc, _source_row_number
 ) = 1

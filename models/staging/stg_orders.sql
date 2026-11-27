@@ -26,9 +26,10 @@ select
     * exclude (deleted_at_raw, is_known_client),
     case
         when not is_known_client then 'unknown client_code'
+        when trim(order_id) = '' or trim(customer_id) = '' or trim(currency) = '' then 'empty required value'
         when status not in {{ accepted_statuses() }} then 'unknown status'
         when created_at is null or updated_at is null then 'bad timestamp'
         when deleted_at is null and deleted_at_raw <> '' then 'bad deleted_at'
-        when total_price is null then 'bad total_price'
+        when total_price is null or total_price < 0 then 'bad total_price'
     end as _issue
 from typed

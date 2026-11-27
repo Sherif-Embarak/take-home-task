@@ -33,6 +33,10 @@ def read_csv_file(path, columns):
     """Return the rows of one CSV as lists of values (plus their line number)."""
     if not path.is_file():
         raise SystemExit(f"BATCH REJECTED: missing file {path}")
+    try:
+        path.read_text(encoding="utf-8-sig")
+    except UnicodeDecodeError:
+        raise SystemExit(f"BATCH REJECTED: {path.name} is not UTF-8")
 
     # newline="" lets the csv module handle \r\n endings and quoted line breaks
     with open(path, newline="", encoding="utf-8-sig") as f:

@@ -54,5 +54,5 @@ left join events as e     on e.client_code = o.client_code and e.order_id = o.or
 inner join source_loads as l on l.client_code = o.client_code and l.order_id = o.order_id
 
 {% if is_incremental() %}
-where l._loaded_at > (select max(_loaded_at) from {{ this }})
+where l._loaded_at > coalesce((select max(_loaded_at) from {{ this }}), '1900-01-01')
 {% endif %}

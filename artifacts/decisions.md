@@ -54,14 +54,14 @@ Format: context, options, decision, why. Newest at the bottom.
   - *Impact:* all 10 summer values are `customers.updated_at`. No order or event falls in summer, so fct_orders and history are unaffected either way. Asked in the email.
 
 ## D11. Duplicates (F1): drop exact copies, hold back conflicts (revised after review, see D17)
-- **Decision:** Identical copies of a row are collapsed to one in staging and logged in `data_audit` (info). If the same key arrives with *different* content in one batch, those rows are **held back**: logged in `data_audit` as `error`, the record keeps its last good state, and the rest of the batch loads. A warn-level test reports the number held back.
+- **Decision:** Identical copies of a row are collapsed to one in the intermediate models and listed in `data_audit`. If the same key arrives with *different* content in one batch, those rows are **held back**: listed in `data_audit`, the record keeps its last good state, and the rest of the batch loads. Different content in *different* batches: the latest batch wins (D30).
 - **Why:** Exact copies are harmless noise from the extract. Conflicting versions are a source bug that must not pass silently, but it shouldn't stop every other order from loading.
 - **Original version:** a test failing and stopping the build. Changed after the independent review pointed out that a hard stop on the reviewers' batch means no output at all.
 
 ## D12. `data_audit`: one minimal model (revised after the second review)
 - **Proposed by:** me (the candidate). Narrowed down after the second independent review warned against turning it into a framework.
-- **What:** one dbt model, `audit.data_audit` (own folder and schema: it reports on the pipeline, it is not a business mart), rebuilt every run from staging. A plain `union all` of a few selects, one per kind of issue. Columns: `batch_id`, `source_table`, `client_code`, `record_key`, `issue`, `action`.
-- **What it lists:** rows held back because of an `_issue` (D17); held-back conflicts (same key with different content, D11); exact duplicate rows dropped (F1); the finance_type conflict (D8); orders with no finance_type (D13 monitoring); statuses changed by normalisation (D14); late events (D16); soft deletes (D9).
+- **What:** one dbt model, `audit.data_audit` (own folder and schema: it reports on the pipeline, it is not a business mart), rebuilt every run from staging. A plain `union` of a few selects (not `union all`, so a duplicated source row gives one line), one per kind of issue. Columns: `batch_id`, `source_table`, `client_code`, `record_key`, `issue`, `action`.
+- **What it lists:** rows held back because of an `_issue` (D17); held-back conflicts (same key with different content, D11); exact duplicate rows dropped (F1); attribute conflicts (D8); orders missing an attribute (D13 monitoring); statuses changed by normalisation (D14); late events (D16); soft deletes (D9).
 - **Not in it:** severity levels, timestamps of detection, Python. Severity lives in the dbt tests (warn vs error). `data_audit` is only the list of what was handled and how.
 - **Why:** it answers "what did the pipeline do with our batch?" with one query: `select * from audit.data_audit where batch_id = 'batch_3'`.
 
@@ -74,7 +74,7 @@ Format: context, options, decision, why. Newest at the bottom.
 - **Known gap:** RockarTech didn't say whether an attribute can be removed. A removed attribute can't be detected, because no rows means "no change".
 
 ## D14. Status normalisation, business time, personal data (F3, F6, F10): approved defaults
-- **F3:** Statuses are lowercased, and `canceled` / `cancelled` / `CANCELED` become `cancelled`. Accepted values: created, reserved, paid, delivered, cancelled. Anything else fails a test (error). Every change made by normalisation is logged to `data_audit`.
+- **F3:** Statuses are lowercased, and `canceled` / `cancelled` / `CANCELED` become `cancelled`. Accepted values: created, reserved, paid, delivered, cancelled. Anything else is held back in staging (D17), and the marts' `accepted_values` test is a second guard. Every change made by normalisation is logged to `data_audit`.
 - **F6:** Business times (history `valid_from` / `valid_to`, `first_paid_at`) come from `event_time`. `inserted_at` / `updated_at` are only used to pick the latest version of a row and to detect late arrivals.
 - **F10:** No personal data (email, first_name, postcode) in fct_orders. Only `customer_id`. Masking and access are covered in the README.
 
@@ -87,17 +87,17 @@ Format: context, options, decision, why. Newest at the bottom.
 ## D16. Late-arriving data (approved). Detail in late-arriving.md
 - Incremental processing never uses `event_time` as a watermark (it would drop 90070, L1).
 - Raw is append-only and keyed by `batch_id`. Reloading a batch deletes and re-inserts that batch's rows.
-- Staging dedupes on natural keys (`event_id`; `(client_code, order_id)` latest by `updated_at`).
+- The intermediate models dedupe on natural keys (`event_id`; `(client_code, order_id)` latest by `updated_at`).
 - History and `first_paid_at` are recomputed for every order touched by the batch, so late events can be inserted between known events (L2, L3).
 - History rows carry `batch_id` / `inserted_at`, so "what we knew then" can be reconstructed (L4).
-- Late events, orphans and early-arriving facts are logged to `data_audit`.
+- Late events are listed in `data_audit`. Orphans (an event or order with no matching order or customer) are not checked: none in the sample, a known gap (late-arriving.md L7, L8).
 
 ## D17. Failure policy: hold back bad rows, stop on bad batches
 - **Context:** The independent review (see ai-usage.md) pointed out a conflict. "Fail loud" stops the load, but the reviewers will run our command on an unseen batch and expect output.
 - **Decision:**
-  - **Row-level problems: hold back the row, log it, keep loading.** Examples: same key with different content (D11), a `client_code` with no timezone mapping (D10), an unparseable timestamp or number, an unknown status (D14). The rows go to `data_audit` with `error` severity, and the affected record keeps its last good state.
+  - **Row-level problems: hold back the row, log it, keep loading.** Examples: same key with different content (D11), a `client_code` with no timezone mapping (D10), an unparseable timestamp or number, an unknown status (D14). The rows are listed in `data_audit`, and the affected record keeps its last good state.
   - **Batch-level problems: stop the load.** Examples: a missing file, missing or renamed columns, an unreadable CSV. Nothing in that batch is written.
-  - Tests on how many rows were held back are **warn** level. Tests on the integrity of the models built (unique keys, history without overlaps) stay **error** level.
+  - Tests on the integrity of the models built (unique keys, history without overlaps, reconciliation) are **error** level. Held-back rows are not a test failure; they are listed in `data_audit`.
 - **Why:** Bad rows can't corrupt good data, every problem is visible in one place, and a single odd row can't block the whole batch.
 - **Timezones:** each client's timezone comes from a seed, `client_timezones` (BRANDA → Europe/London, BRANDB → Europe/Amsterdam, see D10). A client missing from the seed is held back as `unknown client_code`. A value with no offset for a client with no timezone is held back as `bad timestamp`. Nothing is ever given a guessed timezone.
 
@@ -146,11 +146,11 @@ Sent, and answered on 2026-11-26 (reply in [email-to-rockartech.md](email-to-roc
 
 ## D21. Staging design (step 4)
 - **One view per raw table** (`stg_orders`, `stg_order_status_history`, `stg_order_attributes`, `stg_customers`). Each is **1:1 with raw**: no dedupe and no filtering. Dedupe, latest version and conflicts are handled in the next layer.
-- **Typing:** timestamps go through the `to_utc` macro. An explicit offset is used as written. A value with no offset is read as local time in the client's timezone from the `client_timezones` seed. If the client has no timezone (BRANDB), it becomes null and is held back. Then `try_cast`, so a bad value becomes null instead of failing the build. Prices become `decimal(12,2)`, and `marketing_opt_in` Y/N becomes a boolean.
+- **Typing:** timestamps go through the `to_utc` macro. An explicit offset (`Z`, `+01:00`, `+0100`, `+01`) is used as written. A value ending in a time with no offset is read as local time in the client's timezone from the `client_timezones` seed. Anything else (e.g. ` UTC`, a date only) becomes null and is held back (D30). `try_cast`, so a bad value becomes null instead of failing the build. Prices become `decimal(12,2)`, and `marketing_opt_in` Y/N becomes a boolean.
 - **IDs stay text.** They are only used as keys, and casting them could fail on a new client's format.
 - **Statuses:** the `normalise_status` macro (lowercase, cancel spellings → `cancelled`). `status_raw` keeps the original for the audit.
 - **Unknown client** is checked by whether the client is in the seed (`is_known_client`), not by whether it has a timezone.
-- **`_issue` column:** null when the row is fine, otherwise the first problem found: `unknown client_code`, `unknown status`, `bad timestamp`, `bad deleted_at`, `bad total_price`, `bad marketing_opt_in`, `empty value`. Rows with an `_issue` are held back downstream and reported in `data_audit` (D17).
+- **`_issue` column:** null when the row is fine, otherwise the first problem found: `unknown client_code`, `unknown status`, `bad timestamp`, `bad deleted_at`, `bad total_price` (also negative), `bad marketing_opt_in`, `empty value`, `empty required value`, `unknown attribute_code`, `bad yes/no value`. Rows with an `_issue` are held back downstream and reported in `data_audit` (D17).
 - **Session timezone UTC** (profiles.yml), so timestamps always display in UTC.
 - **Tested by hand:** batches 1+2 give 0 issues. BRANDA summer customer times shift −1h and winter times don't. BRANDB `+01:00` shifts −1h. All cancel spellings map to `cancelled`. A test batch with five bad orders gets the right `_issue` on each one.
 
@@ -164,11 +164,11 @@ Sent, and answered on 2026-11-26 (reply in [email-to-rockartech.md](email-to-roc
 
 ## D23. fct_orders (step 6)
 - **Current state from the order row (option A, chosen).** It's the source's own statement of current status, and it carries the soft delete. Status times come from events. A mismatch between the order row and the history becomes reconciliation check R2.
-- **`int_orders` (view):** the latest valid version per order, by `updated_at` (then `_loaded_at`, then row number). It's never "last loaded", so reloading an old batch can't overwrite newer data (L6). If the same `(order, updated_at)` arrives with different content, **all** those copies are held back and the order falls back to its latest version that is not in conflict (D11). Neither conflicting copy can be trusted, and this gives the same answer whatever order the batches load in.
+- **`int_orders` (view):** the latest valid version per order, by `updated_at` (then the latest batch, D26/D30, then row number). It's never "last loaded", so reloading an old batch can't overwrite newer data (L6). If one batch sends the same `(order, updated_at)` with different content, those copies are held back and the order falls back to its latest version that is not in conflict (D11). Neither conflicting copy can be trusted.
 - **`int_order_attributes` (view):** pivots the attributes into columns. Each attribute keeps its value from the latest batch that sent it, which is the upsert per attribute from D13. Conflicts are held back and flagged with `has_attribute_conflict` (D8, revised; batch order D26). `part_exchange` and `deposit_paid` are included as booleans, since it costs nothing extra.
 - **`first_paid_at`** = the earliest `paid` event_time, taken from `int_order_events` directly, not from the history mart, so the two incremental models don't depend on each other.
 - **Incremental:** `delete+insert` on `(client_code, order_id)`. An order is rebuilt when any of its source rows (order, attribute or event, **valid or held back**) were loaded since the last run. This is taken from staging, not from the intermediate models. See the bug fix in D24.
-- **Tested by hand:** batch 1 → 2 incrementally = full refresh, and reloading batch 1 or batch 2 = no change (both marts). 32 orders, all with a finance_type. 15 paid/delivered orders, all with `first_paid_at`. 10007 = `hp` + conflict flag. 10015 first paid at 14:59:00 (late event). 10016 `is_deleted`. Current-status counts equal the history's current rows (3/5/2/13/9). A conflicting version of 10002 was held back (price unchanged), and a newer version of 10003 was applied.
+- **Tested by hand:** batch 1 → 2 incrementally = full refresh, and reloading batch 1 or batch 2 = no change (both marts). 32 orders, all with a finance_type. 15 paid/delivered orders, all with `first_paid_at`. 10007 = `hp` + conflict flag (now null, D8 revised). 10015 first paid at 14:59:00 (late event). 10016 `is_deleted`. Current-status counts equal the history's current rows (3/5/2/13/9). A conflicting version of 10002 was held back (price unchanged), and a newer version of 10003 was applied.
 
 ## D24. Bug fix: decide which orders to rebuild from staging, not from the cleaned models
 - **Found while testing `data_audit`** with a made-up batch where order 10002 arrives with the same `updated_at` as batch 2 but a different price.
@@ -190,7 +190,7 @@ Sent, and answered on 2026-11-26 (reply in [email-to-rockartech.md](email-to-roc
 ## D26. Batch order = first load time, not last load time (bug fix after RockarTech's reply)
 - **Found while checking the reply:** attributes do change (D13), so I tested a change followed by a reload. Batch 3 changed 10001's finance_type from `pcp` to `cash`; reloading batch 1 then brought `pcp` back. A reload must change nothing.
 - **Cause:** the latest attribute value was picked by `_loaded_at`. A reloaded batch gets a new `_loaded_at`, so an old batch looked newest. The sample has no attribute changes, so the regression didn't catch it.
-- **Fix:** a staging view, `stg_batches`, gives each batch's **first** load time from `raw._load_log`. Attributes are ordered by it. `int_orders` and `int_order_events` use it too, to choose which of several identical copies to keep, so `_batch_id` in the history can't flip after a reload. `_loaded_at` is still the incremental watermark: a reload must trigger a rebuild.
+- **Fix:** a staging view, `stg_batches`, gives each batch's **first** load time from `raw._load_log`. Attributes are ordered by it. `int_orders` and `int_order_events` use it too, to choose between copies from different batches (the latest batch wins, D30), so `_batch_id` in the history can't flip after a reload. `_loaded_at` is still the incremental watermark: a reload must trigger a rebuild.
 - **Assumption:** new batches are loaded for the first time in the order they were extracted. A batch has no extract time of its own; working one out from row timestamps fails for a batch with only attribute rows.
 - **Why not batch folder names:** as text `batch_10` sorts before `batch_2`, and the reviewers' batch name is unknown. Relying on names would mean rejecting a batch whose folder isn't named `batch_<n>`. In production the extract should come with a manifest giving its extract time, and the order would come from that (README production note).
 - **Why not just a README note:** the brief requires that reloading a batch changes nothing, and RockarTech confirmed attributes do change, so without this fix a reload could bring back an old value.
@@ -205,7 +205,8 @@ Sent, and answered on 2026-11-26 (reply in [email-to-rockartech.md](email-to-roc
   - reconciliation R1 (raw rows = load log; every valid order/event reaches its mart; everything else is in `data_audit` as held back), R2 (**warn**: orders agree with the history), R3 (marts = intermediate).
 - **Checked that they can fail:** in a copy of the test warehouse I broke a price, duplicated an order, deleted an order, set two current rows, opened a period, used an unknown status and deleted a raw row. Every break was caught. The first R1 version missed the deleted order (it accepted any "held back" audit line for that order), so it was rewritten.
 - **Loader tests:** `tests/test_load_batch.py`, run with pytest (switched from `unittest` at my request: shorter tests, quieter output, the industry default; one more pinned package): reload gives the same rows; missing file, missing column and wrong field count reject the batch and write nothing; an extra column is ignored; a quoted comma and line break are kept.
-- **Regression:** `scripts/regression_test.sh` (D26) runs all the dbt tests after each of its six loads.
+- **Regression:** `scripts/regression_test.sh` (D26) runs all the dbt tests after each of its six loads, and fails if any of them fails.
+- **Count:** 24 dbt data tests (the "37" dbt prints is models + seed + tests).
 
 ## D28. One load command: `make load BATCH=<folder>` (step 9)
 - **What:** a Makefile with three targets: `setup` (venv + pinned packages), `load` (loader, then `dbt build`), `test` (loader tests + regression).
@@ -219,3 +220,13 @@ Sent, and answered on 2026-11-26 (reply in [email-to-rockartech.md](email-to-roc
 - **Built in a fresh database** (`target/export.duckdb`) from batch 1 then batch 2, with `make load`, so the files always show exactly "after batches 1+2", whatever is in the working warehouse.
 - **Columns:** every mart column except `_loaded_at` (a load time that changes on every run). Timestamps in UTC. Sorted by client and order (history also by `valid_from`), so the files are stable and easy to diff.
 - **Checked:** 10007 finance_type empty + conflict flag, 10015 first paid 14:59 (late event 90070), 10016 soft deleted, current-status counts 3/5/2/13/9.
+
+## D30. Fixes after the final independent review
+A fresh review session ran the README steps on a copy and tried made-up batches. Fixed:
+- **Other offset formats.** `Z`, `+0100` and `+01` were silently read as local time, a wrong UTC time with no audit line. `to_utc` now accepts them, and holds back anything else that doesn't end in a time or a known offset.
+- **Conflicts across batches → the latest batch wins.** Before, a later batch re-sending an order or event with the same key and different content held back *both* copies. When the earlier copy was the only version, the incremental mart kept the old row but a full refresh dropped it, so the two disagreed. Now only disagreement *inside one batch* is a conflict; between batches the latest batch wins, the same rule as attributes (D8, D26). An identical copy re-sent later now carries the later `_batch_id`. My choice over "earliest wins", so all three sources follow one rule.
+- **Empty first build.** If the marts were first built empty (a header-only batch), the watermark was null and later loads never filled them. Fixed with a `coalesce`.
+- **Regression script** now fails when `dbt build` or the full refresh fails.
+- **Small checks:** attribute codes and values are lowercased like statuses; empty keys and a negative price are held back; a file that isn't UTF-8 rejects the batch with a clear message.
+- **Documented, not coded:** after changing the seed (e.g. a new client) run `dbt build --full-refresh` or reload the batch; a reload that *removes* rows needs a full refresh too, because the marts only rebuild orders with rows loaded since the last run.
+- **Edge-case batch:** new rows for each fix (10004, 90012, 20016, 10012, an empty `event_id`); expected files updated and checked by hand.

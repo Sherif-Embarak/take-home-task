@@ -66,3 +66,8 @@ def test_quoted_comma_and_line_break_are_kept(batch, db):
     (batch / "order_attributes.csv").write_text('client_code,order_id,attribute_code,value\nBRANDA,10001,finance_type,"a, b\nc"\n')
     load_batch(batch, db)
     assert query(db, "select value from raw.order_attributes") == [("a, b\nc",)]
+
+
+def test_file_not_utf8_rejects_batch(batch, db):
+    (batch / "customers.csv").write_bytes("client_code,customer_id\nBRANDA,caf\xe9\n".encode("latin-1"))
+    assert_rejected(batch, db)

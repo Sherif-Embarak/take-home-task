@@ -1,7 +1,7 @@
 # Data findings
 
 Source: [profiling/profile_batches.py](profiling/profile_batches.py), run on batches 1+2. Output: [profiling/profile_batch_1_2_output.txt](profiling/profile_batch_1_2_output.txt).
-Rerun the script on any new batch folder before loading it.
+To profile a new batch, put its folder (named `batch_<something>`) in a folder and pass that parent folder: `python artifacts/profiling/profile_batches.py <parent folder>`.
 
 Status: **open** = needs a decision · **decided** = handling agreed (see decisions.md) · **ok** = checked, nothing wrong.
 
@@ -17,11 +17,11 @@ Status: **open** = needs a decision · **decided** = handling agreed (see decisi
 
 | # | Finding | Evidence | Proposed handling | Status |
 |---|---------|----------|-------------------|--------|
-| F1 | **Exact duplicate rows** in one batch | orders: BRANDA 10004, 10012 and BRANDB 20004 each appear twice in batch_1. events: 90019 and 90040 appear twice in batch_1. Every copy is identical. | Dedupe in staging and log to `data_audit`. A *non-identical* duplicate (same key, different content) is a hard failure. None exist so far. (D11) | decided |
+| F1 | **Exact duplicate rows** in one batch | orders: BRANDA 10004, 10012 and BRANDB 20004 each appear twice in batch_1. events: 90019 and 90040 appear twice in batch_1. Every copy is identical. | Dedupe in the intermediate models and list in `data_audit`. A *non-identical* duplicate (same key, different content) in one batch is held back; across batches the latest batch wins. None exist so far. (D11, D30) | decided |
 | F2 | **Mixed timezone formats** | BRANDB values carry `+01:00`. BRANDA values have no offset. | Store everything as UTC `timestamptz`. BRANDA: treat as `Europe/London` local time. (D10) | decided |
 | F2a | BRANDB offset is a **fixed +01:00 all year**, and matches no real timezone | Of 82 BRANDB values, 10 summer values show `+01:00` (Amsterdam = +02:00) and 72 winter values show `+01:00` (London = +00:00). All 10 summer values are `customers.updated_at`; no order or event is in summer. BRANDB location: `.nl` emails, Dutch postcodes, EUR. | Trust the offset as written (A3). Seed BRANDB = Europe/Amsterdam, used only when an offset is missing. Asked in the email (question 2). fct_orders and history are unaffected. (D10) | decided |
 | F2b | The BRANDA assumption makes **no difference in this sample** | All order/event times are 28 Oct – 3 Nov, after UK clocks went back on 25 Oct, so London time = UTC. Customer timestamps from Apr–Oct *are* affected. | Write the assumption down. Ask RockarTech to confirm. (D10) | decided |
-| F3 | **Inconsistent spelling of the cancelled status** | `CANCELED`, `Cancelled`, `cancelled` appear in both orders and events | Lowercase, then map the variants to `cancelled`. Accepted values: created, reserved, paid, delivered, cancelled. An unknown value fails a test. | decided (D14) |
+| F3 | **Inconsistent spelling of the cancelled status** | `CANCELED`, `Cancelled`, `cancelled` appear in both orders and events | Lowercase, then map the variants to `cancelled`. Accepted values: created, reserved, paid, delivered, cancelled. An unknown value is held back (D17). | decided (D14) |
 | F4 | **Soft delete** | BRANDA 10016: status `created`, `deleted_at` 2026-11-03 10:00 (batch_2). There is no matching event. | Keep the order in fct_orders with `is_deleted` and `deleted_at`, rather than dropping it. (D9) | decided |
 | F5 | **IDs collide across clients** | customer_id 1001, 1002, 1003 exist in both BRANDA and BRANDB | Key everything on `(client_code, id)` (D5) | decided |
 | F6 | **Late-arriving event across batches**: an event's `event_time` falls *before* the previous batch's cut-off | Batch 1's last BRANDA row is 90069 at 14:59:40 (`inserted_at`). Event 90070 (10015 → paid) has `event_time` **14:59:00** but `inserted_at` **15:01:00**, so the extract (which selects by `inserted_at`/`updated_at`) only picked it up in batch 2. `orders.updated_at` for 10015 is 15:01 (when the row was written, not the business time). See [late-arriving.md](late-arriving.md). | Business times come from `event_time`. Incremental logic must **never** filter on `event_time`: dedupe and merge on `event_id`, and recompute history and `first_paid_at` for every order touched by the batch. Log to `data_audit` as info. (D14, D16) | decided (D14, D16) |

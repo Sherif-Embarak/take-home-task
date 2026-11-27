@@ -31,7 +31,7 @@ from events as e
 inner join source_loads as l on l.client_code = e.client_code and l.order_id = e.order_id
 
 {% if is_incremental() %}
-where l._loaded_at > (select max(_loaded_at) from {{ this }})
+where l._loaded_at > coalesce((select max(_loaded_at) from {{ this }}), '1900-01-01')
 {% endif %}
 
 window order_events as (

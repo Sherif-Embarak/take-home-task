@@ -18,6 +18,11 @@ Every row is there for one case. `expected/` holds the marts and `data_audit` af
 | BRANDA 10018 | event 90084 sent as reserved and as cancelled | both held back; history shows only `created` (audit) |
 | BRANDC 30001 | unknown client | held back (audit) |
 | BRANDA 10011, 10003 | bad `total_price`, bad `updated_at`; bad `event_time` on 90086 | held back; orders keep their batch 2 / batch 1 state (audit) |
-| BRANDA 10002 | event 90079 re-sent from batch 2 | one row; `_batch_id` stays batch_2 |
+| BRANDA 10002 | event 90079 re-sent unchanged from batch 2 | one row; `_batch_id` becomes this batch (latest batch wins, D30) |
+| BRANDA 10004, event 90012 | re-sent from batch 1 with the same `updated_at` but a new price / event_time | latest batch wins: 52200.00; `created` from 06:05 (D30) |
+| BRANDB 20016 | new order; times with `Z` and `+0100`; attributes `Finance_Type = PCP`, `YES`, ` No` | times 10:00 UTC; pcp, part exchange true, deposit false |
+| BRANDB 20016 | event 90089 with time `... UTC` | held back as bad timestamp; history shows only `created` (audit) |
+| BRANDA 10012 | negative `total_price` | held back; keeps its batch 1 state (audit) |
+| BRANDA (no id) | event with empty `event_id` | held back as empty required value (audit) |
 | BRANDA 1001 (customer) | `marketing_opt_in = maybe` | held back (audit) |
 | BRANDA 10007 (batch 1) | two finance_types, no earlier batch | finance_type null, `has_attribute_conflict` true (D8) |

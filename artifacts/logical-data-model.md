@@ -54,7 +54,7 @@ erDiagram
 ```
 
 - **Status** is a fixed list: created, reserved, paid, delivered, cancelled (D14).
-- **Order attributes** arrive once, when the order is created (A1). That is why they are pivoted onto the order rather than tracked over time.
+- **Order attributes** arrive with the order's `created` event and change rarely (A1, confirmed by RockarTech). Only the current value is needed, so they are pivoted onto the order rather than tracked over time.
 - **Customer** changes over time. In the sample, 2 customers (BRANDA 1004 and BRANDB 1002) opt out of marketing in batch 2. Only staging models customers (D15). See section 4.
 
 ## 2. Physical model: from entity to table
